@@ -23,19 +23,10 @@ mem_dgcm = None
 
 app = Flask(__name__)
 
-################################################################
-# region PREP
-def cors_header(func):
-    @wraps(func)
-    def wrapper(*args, **kwargs):
-        response, status = func(*args, **kwargs)
-        headers = {'access_control_allow_origin': '*'}
-        return response, status, headers
-    return wrapper
+# Enable CORS for all routes
+app.config['CORS_HEADERS'] = 'Content-Type'
+CORS(app, resources={r"/*": {"origins": "*"}})
 
-
-cors = CORS(app, resources={r"/api/*": {"origins": "*"}})
-app.config.from_object(__name__)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
 upload_path = Path(app.config['UPLOAD_FOLDER'])
@@ -48,7 +39,6 @@ upload_path.mkdir(parents=True, exist_ok=True)
 ################################
 # region LOAD 
 @app.route('/api/all_graphs', methods=['POST'])
-@cors_header
 def all_graphs():
     extract_all_zips(upload_path)
     graph_json_paths = list(upload_path.glob('./*/graph_info.json'))
@@ -63,7 +53,6 @@ def all_graphs():
 
 
 @app.route('/api/load_graph', methods=['POST'])
-@cors_header
 def load_dgcm():
     global mem_dgcm
     data = request.get_json()
@@ -75,7 +64,6 @@ def load_dgcm():
     return jsonify(data), 200
 
 @app.route('/api/upload', methods=['POST', 'OPTIONS'])
-@cors_header
 def upload_file():
     if request.method in {'POST', 'OPTIONS'}:
         if 'file' not in request.files:
@@ -103,7 +91,6 @@ def upload_file():
 ################################
 # region CREATION PIPELINE 
 @app.route('/api/new', methods=['POST'])
-@cors_header
 def create():
     pass
 
@@ -113,14 +100,12 @@ def create():
 ################################
 # region EDIT
 @app.route('/api/data')
-@cors_header
 def get_data():
     global mem_dgcm
     data = dgraph_to_visjs(mem_dgcm, MAX_TAU)
     return jsonify(data), 200
 
 @app.route('/api/edit/add_node', methods=['POST'])
-@cors_header
 def add_node():
     global mem_dgcm
     data = request.get_json() 
@@ -160,7 +145,6 @@ def add_node():
     return jsonify(response_data), 200
 
 @app.route('/api/query/get_node', methods=['POST'])
-@cors_header
 def get_node():
     global mem_dgcm
     data = request.get_json() 
@@ -173,7 +157,6 @@ def get_node():
 
 
 @app.route('/api/edit/update_node', methods=['POST'])
-@cors_header
 def update_node():
     global mem_dgcm
     data = request.get_json()
@@ -193,7 +176,6 @@ def update_node():
 
 
 @app.route('/api/edit/add_edge', methods=['POST'])
-@cors_header
 def add_edge():
     global mem_dgcm
     data = request.get_json()
@@ -219,7 +201,6 @@ def add_edge():
 
 
 @app.route('/api/query/get_edge', methods=['POST'])
-@cors_header
 def get_edge():
     global mem_dgcm
     data = request.get_json()
@@ -240,7 +221,6 @@ def get_edge():
 
 
 @app.route('/api/edit/update_edge', methods=['POST'])
-@cors_header
 def update_edge():
     global mem_dgcm
     data = request.get_json()
@@ -262,7 +242,6 @@ def update_edge():
 
 
 @app.route('/api/edit/remove_edge', methods=['POST'])
-@cors_header
 def remove_edge():
     global mem_dgcm
     data = request.get_json()
@@ -280,7 +259,6 @@ def remove_edge():
     
     
 @app.route('/api/edit/remove_node', methods=['POST'])
-@cors_header
 def remove_node():
     global mem_dgcm
     data = request.get_json()
@@ -300,7 +278,6 @@ def remove_node():
 # region simulation 
 
 @app.route('/api/sim_plot', methods=['POST'])
-@cors_header
 def get_sim_plot():
     global mem_dgcm
     simopt = request.get_json()
@@ -323,7 +300,6 @@ def get_sim_plot():
     return jsonify(plot_div), 200
         
 @app.route('/api/plotly', methods=['POST'])
-@cors_header
 def get_plotly_json():
     global mem_dgcm
     simopt = request.get_json()
