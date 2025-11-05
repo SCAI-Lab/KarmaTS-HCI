@@ -23,9 +23,12 @@ mem_dgcm = None
 
 app = Flask(__name__)
 
-# Enable CORS for all routes
-app.config['CORS_HEADERS'] = 'Content-Type'
-CORS(app, resources={r"/*": {"origins": "*"}})
+# Enable CORS with explicit configuration
+CORS(app, 
+     resources={r"/*": {"origins": "*"}},
+     allow_headers=["Content-Type", "Authorization"],
+     methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+     supports_credentials=False)
 
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
@@ -333,4 +336,4 @@ def get_plotly_json():
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=True, port=5001)

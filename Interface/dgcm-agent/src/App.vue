@@ -200,6 +200,7 @@ export default {
           this.minLag = 0; this.maxLag = 0; this.lagRange = [0, 0]
         }
 
+        this.editMode = false  // Set to view mode after loading
         this.renderNetwork()
         this.loadDialogVisible = false
         this.statusText = `Loaded graph: ${this.selectedGraph}`
