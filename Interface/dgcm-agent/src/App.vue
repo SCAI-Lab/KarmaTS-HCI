@@ -72,14 +72,28 @@
         <div class="section-title">node/edge edit</div>
         <el-card shadow="never" class="editor-card">
           <div v-if="selected.type==='node'">
-            <div>Selected Node: <b>{{ selected.id }}</b></div>
-            <el-button size="small" @click="alertTodo('Node edit UI')">Edit</el-button>
+            <div class="selected-header">
+              <div>Selected Node: <b>{{ selected.id }}</b></div>
+            </div>
+            <NodeEditor 
+              ref="nodeEditor"
+              @save-node="handleSaveNode"
+              @cancel-node="handleCancelNode"
+            />
           </div>
           <div v-else-if="selected.type==='edge'">
-            <div>Selected Edge: <b>{{ selected.id }}</b></div>
-            <el-button size="small" @click="alertTodo('Edge edit UI')">Edit</el-button>
+            <div class="selected-header">
+              <div>Selected Edge: <b>{{ getEdgeLabel(selected.id) }}</b></div>
+            </div>
+            <EdgeEditor 
+              ref="edgeEditor"
+              @save-edge="handleSaveEdge"
+              @cancel-edge="handleCancelEdge"
+            />
           </div>
-          <div v-else class="todo-block">TBD (select a node/edge)</div>
+          <div v-else class="todo-block">
+            <el-empty description="Select a node or edge to edit" />
+          </div>
         </el-card>
       </div>
       
@@ -134,9 +148,15 @@
 import { Network, DataSet, DataView } from 'vis-network/standalone/umd/vis-network'
 import Plotly from 'plotly.js/dist/plotly'
 import apiClient from '@/axiosConfig.js'
+import NodeEditor from '@/containers/NodeEditor.vue'
+import EdgeEditor from '@/containers/EdgeEditor.vue'
 
 export default {
   name: 'App',
+  components: {
+    NodeEditor,
+    EdgeEditor
+  },
   data() {
     return {
       // graph
@@ -242,16 +262,110 @@ export default {
       this.edgesView = new DataView(this.edgesDS, { filter })
       if (!this.network) {
         this.network = new Network(container, { nodes: this.nodesDS, edges: this.edgesView }, options)
-        this.network.on('selectNode', params => {
-          this.selected = { type: 'node', id: params.nodes[0] || null }
-        })
-        this.network.on('selectEdge', params => {
-          this.selected = { type: 'edge', id: params.edges[0] || null }
+        
+        // Use the select event to properly determine what was selected
+        this.network.on('select', params => {
+          // Check if a node was selected (nodes array has items and edges array is empty or we prioritize nodes)
+          if (params.nodes.length > 0) {
+            this.handleNodeSelection(params.nodes[0])
+          } 
+          // Check if an edge was selected (only when no nodes are selected)
+          else if (params.edges.length > 0) {
+            this.handleEdgeSelection(params.edges[0])
+          }
+          // Nothing selected
+          else {
+            this.selected = { type: null, id: null }
+          }
         })
       } else {
         this.network.setData({ nodes: this.nodesDS, edges: this.edgesView })
         this.network.setOptions(options)
       }
+    },
+
+    handleNodeSelection(nodeId) {
+      if (!nodeId) return
+      this.selected = { type: 'node', id: nodeId }
+      this.$nextTick(() => {
+        const nodeData = this.nodesDS.get(nodeId)
+        if (this.$refs.nodeEditor) {
+          this.$refs.nodeEditor.setData(nodeData)
+          this.$refs.nodeEditor.setEditMode('edit')
+        }
+      })
+    },
+
+    handleEdgeSelection(edgeId) {
+      if (!edgeId) return
+      this.selected = { type: 'edge', id: edgeId }
+      this.$nextTick(() => {
+        const edgeData = this.edgesDS.get(edgeId)
+        if (edgeData && this.$refs.edgeEditor) {
+          const fromNode = this.nodesDS.get(edgeData.from)
+          const toNode = this.nodesDS.get(edgeData.to)
+          this.$refs.edgeEditor.setData(fromNode.type, toNode.type, edgeData)
+          this.$refs.edgeEditor.setEditMode('edit')
+        }
+      })
+    },
+
+    getEdgeLabel(edgeId) {
+      if (!edgeId || !this.edgesDS) return ''
+      const edge = this.edgesDS.get(edgeId)
+      return edge ? `${edge.from} → ${edge.to}` : ''
+    },
+
+    handleSaveNode(payload) {
+      const { edit_type, data } = payload
+      if (edit_type === 'edit') {
+        // Update existing node
+        const nodeId = data.nodeName
+        const updateData = {
+          id: nodeId,
+          label: nodeId,
+          ...data.attr
+        }
+        this.nodesDS.update(updateData)
+        this.$message.success(`Node "${nodeId}" updated successfully`)
+        this.hasUnsavedChanges = true
+        this.statusText = 'Unsaved changes'
+      }
+      // Clear selection after save
+      this.network.unselectAll()
+      this.selected = { type: null, id: null }
+    },
+
+    handleCancelNode() {
+      this.network.unselectAll()
+      this.selected = { type: null, id: null }
+    },
+
+    handleSaveEdge(payload) {
+      const { edit_type, data } = payload
+      if (edit_type === 'edit') {
+        // Update existing edge
+        const edgeId = this.selected.id
+        const updateData = {
+          id: edgeId,
+          from: data.from,
+          to: data.to,
+          lag: data.lag,
+          ...data.attr
+        }
+        this.edgesDS.update(updateData)
+        this.$message.success(`Edge "${data.from} → ${data.to}" updated successfully`)
+        this.hasUnsavedChanges = true
+        this.statusText = 'Unsaved changes'
+      }
+      // Clear selection after save
+      this.network.unselectAll()
+      this.selected = { type: null, id: null }
+    },
+
+    handleCancelEdge() {
+      this.network.unselectAll()
+      this.selected = { type: null, id: null }
     },
 
     applyLagFilter() {
@@ -471,5 +585,13 @@ export default {
 .lag-slider-wrap { 
   padding: 8px 16px;
   margin-top: 8px;
+}
+
+.selected-header {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #e2e8f0;
+  font-size: 14px;
+  color: #2d3748;
 }
 </style>
