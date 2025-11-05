@@ -1,42 +1,44 @@
 <template>
   <div>
-
+    <div class="edge-editor-super-compact">
+      <el-row :gutter="12">
+        <!-- Left Column: All Settings -->
+        <el-col :span="16">
+          <div class="unified-section" style="max-height: 470px; overflow-y: auto; overflow-x: hidden;">
+            
     <div id="basic-info">
       <div class="common-options">
-        <h3>Basic Infomation</h3>
-        <el-row style="justify-items: center;">
-          <el-col :span="5">
-            <el-text>Lag:</el-text>
+        <h3>Basic Information</h3>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <div class="form-field">
+              <label>Lag</label>
+              <el-input-number v-model="lag" :min="0" :step="1" size="small" :controls="false" style="width: 100%;"></el-input-number>
+            </div>
           </el-col>
-          <el-col :span="16">
-            <el-input-number v-model="lag" :min="0" :step="1" controls-position="right"></el-input-number>
-          </el-col>
-        </el-row>
-        <el-row>
-          <el-col :span="5">
-            <el-text>Input Length:</el-text>
-          </el-col>
-          <el-col :span="16">
-            <el-input-number v-model="input_len" :min="1" controls-position="right" :disabled="!vCon"></el-input-number>
+          <el-col :span="12">
+            <div class="form-field">
+              <label>Input Length</label>
+              <el-input-number v-model="input_len" :min="1" size="small" :controls="false" :disabled="!vCon" style="width: 100%;"></el-input-number>
+            </div>
           </el-col>
         </el-row>
-
       </div>
     </div>
 
     <div id="comb-options">
 
       <div class="common-options" v-if="vCon">
-        <h3>Options for Mapping to a Continuous Variable</h3>
+        <h3>Continuous Variable Options</h3>
         <div id="scale-sign-tools" >
           <el-row>
-            <el-col :span="5">
+            <el-col :span="8">
               <el-text>Effect Direction:</el-text>
             </el-col>
             <el-col :span="16">
-              <el-radio-group v-model="scaleSign">
-                <el-radio label="+">Positive Effect</el-radio>
-                <el-radio label="-">Negative Effect</el-radio>
+              <el-radio-group v-model="scaleSign" size="small">
+                <el-radio label="+">Positive</el-radio>
+                <el-radio label="-">Negative</el-radio>
               </el-radio-group>
             </el-col>
           </el-row>
@@ -44,19 +46,20 @@
 
         <div id="scale-val-tools" >
           <el-row>
-            <el-col :span="5">
+            <el-col :span="8">
               <el-text>Effect Scale:</el-text>
             </el-col>
-            <el-col :span="8">
-              <el-button @click="changeSign">
-                <el-icon>
-                  <Plus v-if="scaleSign==='+'" />
-                  <Minus v-if="scaleSign==='-'" />
-                </el-icon>
-              </el-button>
-              <el-input-number v-model="absScale" :min="0" :max="100" v-bind="comp_opts.scale_num_input"
-                controls-position="right">
-              </el-input-number>
+            <el-col :span="16">
+              <div style="display: flex; gap: 6px;">
+                <el-button @click="changeSign" size="small">
+                  <el-icon>
+                    <Plus v-if="scaleSign==='+'" />
+                    <Minus v-if="scaleSign==='-'" />
+                  </el-icon>
+                </el-button>
+                <el-input-number v-model="absScale" :min="0" :max="100" size="small" :controls="false" style="flex: 1;">
+                </el-input-number>
+              </div>
             </el-col>
 
           </el-row>
@@ -224,20 +227,25 @@
       </div>
 
     </div>
-    
 
-    <div id="common-end">
-      <div class="common-options">
-        <h3>Memo for this Node</h3>
-        <el-input type="textarea" id="memo" v-model="memo" placeholder="(Optional) Further information about this edge...">
-        </el-input>
+          </div>
+        </el-col>
 
-        <div class="control-tools">
-            <el-button @click="save" type="primary">Save</el-button>
-            <el-button @click="cancel">Cancel</el-button>
-        </div>
-      </div>
-
+        <!-- Right Column: Memo + Buttons -->
+        <el-col :span="8">
+          <div class="unified-section">
+            <div class="form-field-compact">
+              <label>Memo</label>
+              <el-input type="textarea" id="memo" v-model="memo" placeholder="(Optional) Info..." :rows="18" resize="none">
+              </el-input>
+            </div>
+            <div style="margin-top: 8px; display: flex; gap: 8px;">
+              <el-button @click="save" type="primary" size="default" style="flex: 1;">Save</el-button>
+              <el-button @click="cancel" size="default" style="flex: 1;">Cancel</el-button>
+            </div>
+          </div>
+        </el-col>
+      </el-row>
     </div>
 
   </div>
@@ -668,18 +676,54 @@ export default {
   margin-right: 0;
 }
 
-.common-options {
-  background: white;
-  padding: 24px;
-  border-radius: 12px;
-  margin-bottom: 20px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-  transition: all 0.3s ease;
+/* Super Compact Edge Editor */
+.edge-editor-super-compact {
+  background: transparent;
+  padding: 0;
 }
 
-.common-options:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-  transform: translateY(-2px);
+.unified-section {
+  background: white;
+  padding: 10px;
+  border-radius: 8px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  height: 100%;
+}
+
+.common-options {
+  background: #F8FAFB;
+  padding: 8px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  border: 1px solid #E4E9ED;
+}
+
+.form-field-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 0;
+}
+
+.form-field-compact label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #4A5966;
+  letter-spacing: 0.2px;
+  text-transform: uppercase;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.form-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4A5966;
+  letter-spacing: 0.2px;
 }
 
 .other-options {
@@ -689,39 +733,31 @@ export default {
 
 /* Headers */
 h3 {
-  color: #2c3e50;
-  font-size: 18px;
+  color: #00A19A;
+  font-size: 13px;
   font-weight: 600;
-  margin-bottom: 20px;
-  padding-bottom: 12px;
-  border-bottom: 3px solid #26c6da;
-  background: linear-gradient(135deg, #26c6da 0%, #00acc1 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  margin-bottom: 6px;
+  margin-top: 0;
+  padding-bottom: 4px;
+  border-bottom: 2px solid #00A19A;
+  letter-spacing: -0.1px;
 }
 
 /* Effect Direction and Scale Tools */
 #scale-sign-tools, #scale-val-tools, #effect-mode-tools, #effect-len-tools {
-  padding: 16px;
-  background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
-  border-radius: 10px;
-  margin-bottom: 16px;
-  border: 2px solid #a5d6a7;
-  transition: all 0.3s ease;
-}
-
-#scale-sign-tools:hover, #scale-val-tools:hover, #effect-mode-tools:hover, #effect-len-tools:hover {
-  border-color: #81c784;
-  box-shadow: 0 4px 12px rgba(129, 199, 132, 0.2);
+  padding: 6px;
+  background: #F8FAFB;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  border: 1px solid #E4E9ED;
 }
 
 /* Mapping Tools */
 #mapping-tools {
-  padding: 20px;
-  background: linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%);
-  border-radius: 12px;
-  border: 2px solid #ffcc80;
+  padding: 6px;
+  background: #F8FAFB;
+  border-radius: 6px;
+  border: 1px solid #E4E9ED;
 }
 
 #mapping-tools .el-row {
@@ -839,27 +875,7 @@ h3 {
   gap: 12px;
 }
 
-.control-tools .el-button {
-  padding: 12px 32px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 0.3s ease;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  font-size: 13px;
-}
-
-.control-tools .el-button[type="primary"] {
-  background: linear-gradient(135deg, #26c6da 0%, #00acc1 100%);
-  border: none;
-  color: white;
-  box-shadow: 0 4px 12px rgba(38, 198, 218, 0.3);
-}
-
-.control-tools .el-button[type="primary"]:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(38, 198, 218, 0.4);
-}
+/* Buttons inherit from global App.vue styles */
 
 /* Radio Group Styling */
 :deep(.el-radio-group) {
@@ -877,13 +893,13 @@ h3 {
 }
 
 :deep(.el-radio:hover) {
-  border-color: #26c6da;
-  background: #e0f7fa;
+  border-color: #00A19A;
+  background: #F8FAFB;
 }
 
 :deep(.el-radio.is-checked) {
-  border-color: #26c6da;
-  background: linear-gradient(135deg, #26c6da15 0%, #00acc115 100%);
+  border-color: #00A19A;
+  background: linear-gradient(135deg, rgba(0, 161, 154, 0.08) 0%, rgba(0, 125, 119, 0.08) 100%);
 }
 
 /* Input Number Styling */
@@ -936,7 +952,7 @@ h3 {
 }
 
 :deep(.el-slider__bar) {
-  background: linear-gradient(90deg, #26c6da 0%, #00acc1 100%);
+  background: linear-gradient(90deg, #00A19A 0%, #007D77 100%);
   height: 8px;
   border-radius: 4px;
 }
@@ -944,14 +960,14 @@ h3 {
 :deep(.el-slider__button) {
   width: 20px;
   height: 20px;
-  border: 3px solid #26c6da;
-  box-shadow: 0 2px 8px rgba(38, 198, 218, 0.3);
+  border: 3px solid #00A19A;
+  box-shadow: 0 2px 6px rgba(0, 161, 154, 0.2);
   transition: all 0.2s ease;
 }
 
 :deep(.el-slider__button:hover) {
   transform: scale(1.2);
-  box-shadow: 0 4px 12px rgba(38, 198, 218, 0.5);
+  box-shadow: 0 3px 10px rgba(0, 161, 154, 0.4);
 }
 
 /* Textarea Styling */

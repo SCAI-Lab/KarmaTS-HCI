@@ -1,40 +1,41 @@
 <template>
   <div>
-      <div class="node-options">
-          <div class="basic-tools">
-            <h3>Basic Infomation</h3>
-            <el-row style="justify-items: center;">
-                  <el-col :span="5"><el-text>Node Name:</el-text></el-col>
-                  <el-col :span="8">
-                    <el-input 
-                    placeholder="Placeholder" 
-                    v-model="nodeName" :disabled="edit_type==='edit'" 
-                    @input="() => { this.alertShow=(this.nodeName==='');
-                                    this.alertMsg='Node name cannot be empty';
-                                  }"/>
-                  </el-col>
-            </el-row>
-            <el-row>
-              <el-col :span="5"><el-text>Node Type:</el-text></el-col>
-                  <el-col :span="19">
-                    <el-radio-group v-model="nodeType">
-                      <el-radio label="continuous"/>
-                      <el-radio label="categorical"/>
-                      <el-radio label="binary"/>
-                    </el-radio-group>
-              </el-col>
-            </el-row>
+      <div class="node-options super-compact">
+          <!-- Single unified section with all fields in multi-column layout -->
+          <div class="unified-form">
+            <el-row :gutter="12">
+              <!-- Left Column: Basic Info + Type-specific -->
+              <el-col :span="14">
+                <div class="form-group">
+                  <el-row :gutter="12" style="margin-bottom: 8px;">
+                    <el-col :span="12">
+                      <div class="form-field">
+                        <label>Node Name</label>
+                        <el-input 
+                          placeholder="Enter node name" 
+                          v-model="nodeName" 
+                          :disabled="edit_type==='edit'" 
+                          @input="() => { this.alertShow=(this.nodeName==='');
+                                          this.alertMsg='Node name cannot be empty';
+                                        }"
+                          size="small"/>
+                      </div>
+                    </el-col>
+                    <el-col :span="12">
+                      <div class="form-field">
+                        <label>Node Type</label>
+                        <el-radio-group v-model="nodeType" size="small">
+                          <el-radio label="continuous"/>
+                          <el-radio label="categorical"/>
+                          <el-radio label="binary"/>
+                        </el-radio-group>
+                      </div>
+                    </el-col>
+                  </el-row>
 
-                  
-                  <!-- <el-select v-model="nodeType" id="nodeType">
-                      <el-option :key="item.key" :value="item.modelValue" :text="item.text" v-for="item in typeOptions"></el-option>
-                  </el-select> -->
-              
-          </div>
-
-
-          <div v-if="nodeType==='categorical'">
-            <h3>For Categorical Variables: Add Possible Values</h3>
+                  <!-- Categorical Values -->
+                  <div v-if="nodeType==='categorical'" style="margin-top: 8px;">
+                    <label style="margin-bottom: 4px; display: block;">Possible Values</label>
             
               <div class="category-tools">              
                 <el-tag
@@ -77,41 +78,46 @@
                 </div>
 
             </div>
-          </div>
-
-          
-          <div v-if="nodeType==='continuous'">
-                <h3>Range for continuous variable</h3>
-
-                <div class="range-tools">            
-                  <div class="flex-item">
-                    <el-text size="small">Min</el-text>
-                    <el-input-number v-model="valRange[0]" :max="valRange[1]"></el-input-number>
                   </div>
 
-                  <div class="flex-item">
-                      <el-text size="small">offset</el-text>
-                      <el-input-number v-model="valOffset" :max="valRange[1]" :min="valRange[0]"></el-input-number>
-                  </div>
-
-                  <div class="flex-item">
-                    <el-text size="small">Max</el-text>
-                    <el-input-number v-model="valRange[1]" :min="valRange[0]"></el-input-number>
+                  <!-- Continuous Range -->
+                  <div v-if="nodeType==='continuous'" style="margin-top: 8px;">
+                    <label style="margin-bottom: 4px; display: block;">Range</label>
+                    <div class="range-tools-compact">            
+                      <div class="range-input">
+                        <span>Min</span>
+                        <el-input-number v-model="valRange[0]" :max="valRange[1]" size="small" :controls="false" style="width: 80px;"></el-input-number>
+                      </div>
+                      <div class="range-input">
+                        <span>Offset</span>
+                        <el-input-number v-model="valOffset" :max="valRange[1]" :min="valRange[0]" size="small" :controls="false" style="width: 80px;"></el-input-number>
+                      </div>
+                      <div class="range-input">
+                        <span>Max</span>
+                        <el-input-number v-model="valRange[1]" :min="valRange[0]" size="small" :controls="false" style="width: 80px;"></el-input-number>
+                      </div>
+                    </div>
                   </div>
                 </div>
-          </div>
+              </el-col>
 
-          <div class="common-end">
-            <h3>Memo for this Node</h3>
-            <el-input type="textarea"
-                  id="memo" 
-                  v-model="memo"
-                  placeholder="(Optional) Further information about this node..."></el-input>
-
-            <div class="control-tools">
-              <el-button @click="save">Save</el-button>
-              <el-button @click="cancel">Cancel</el-button>
-            </div>
+              <!-- Right Column: Memo + Buttons -->
+              <el-col :span="10">
+                <div class="form-field">
+                  <label>Memo</label>
+                  <el-input type="textarea"
+                    id="memo" 
+                    v-model="memo"
+                    :rows="6"
+                    placeholder="(Optional) Additional info..."
+                    resize="none"></el-input>
+                </div>
+                <div class="control-tools-compact" style="margin-top: 8px;">
+                  <el-button type="primary" @click="save" size="default" style="width: 48%;">Save</el-button>
+                  <el-button @click="cancel" size="default" style="width: 48%;">Cancel</el-button>
+                </div>
+              </el-col>
+            </el-row>
           </div>
           <div style="margin-top: 10px" v-show="alertShow">
             <el-alert title="Invalid Input" :description="alertMsg" type="error" show-icon  @close="() => { this.alertShow = false }"/>
@@ -351,33 +357,76 @@ export default {
     left: 0;
 }
 
-/* Section Styling */
-.basic-tools, .common-end, .node-options > div {
-  background: white;
-  padding: 24px;
-  border-radius: 12px;
-  margin-bottom: 20px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-  transition: all 0.3s ease;
+/* Super Compact Layout */
+.node-options.super-compact {
+  background: transparent;
+  padding: 0;
+  margin: 0;
 }
 
-.basic-tools:hover, .common-end:hover, .node-options > div:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-  transform: translateY(-2px);
+.unified-form {
+  background: white;
+  padding: 12px;
+  border-radius: 8px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.form-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4A5966;
+  letter-spacing: 0.2px;
+  margin-bottom: 0;
+}
+
+.control-tools-compact {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.range-tools-compact {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.range-input {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.range-input span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #687783;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
 }
 
 /* Headers */
 h3 {
-  color: #2c3e50;
-  font-size: 18px;
+  color: #0066B3;
+  font-size: 15px;
   font-weight: 600;
-  margin-bottom: 20px;
-  padding-bottom: 12px;
-  border-bottom: 3px solid #667eea;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  margin-bottom: 8px;
+  margin-top: 0;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #0066B3;
+  letter-spacing: -0.2px;
 }
 
 .range-tools{
@@ -386,9 +435,9 @@ h3 {
     justify-content: left;
     gap: 12px;
     padding: 16px;
-    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-    border-radius: 12px;
-    box-shadow: 0 4px 12px rgba(240, 147, 251, 0.2);
+    background: linear-gradient(135deg, #00A19A 0%, #007D77 100%);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 161, 154, 0.15);
 }
 
 .flex-item {
@@ -411,8 +460,8 @@ h3 {
 
 .flex-item .el-text {
   font-weight: 600;
-  color: #667eea;
-  margin-bottom: 8px;
+  color: #0066B3;
+  margin-bottom: 6px;
   text-transform: uppercase;
   font-size: 12px;
   letter-spacing: 0.5px;
@@ -436,22 +485,20 @@ h3 {
 .category-tools {
   display: flex;
   flex-direction: row;
-  border: 2px solid #e0e7ff;
-  border-radius: 20px;
+  border: 1px solid #E4E9ED;
+  border-radius: 6px;
   align-items: center;
-  padding: 16px;
+  padding: 8px;
   align-content: space-evenly;
   justify-content: left;
   flex-wrap: wrap;
-  background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.05);
-  min-height: 80px;
-  transition: all 0.3s ease;
+  background: #F8FAFB;
+  min-height: 60px;
+  gap: 6px;
 }
 
 .category-tools:hover {
-  border-color: #c7d2fe;
-  box-shadow: 0 4px 12px rgba(252, 182, 159, 0.3);
+  border-color: #E67E50;
 }
 
 .tag-container {
@@ -494,27 +541,7 @@ h3 {
   gap: 12px;
 }
 
-.control-tools .el-button {
-  padding: 12px 32px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 0.3s ease;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  font-size: 13px;
-}
-
-.control-tools .el-button:first-child {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: none;
-  color: white;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-}
-
-.control-tools .el-button:first-child:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
-}
+/* Buttons inherit from global App.vue styles */
 
 .el-text {
   align-self: center;
