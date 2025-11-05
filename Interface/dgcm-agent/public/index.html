@@ -8,6 +8,16 @@
     <title><%= htmlWebpackPlugin.options.title %></title>
   </head>
   <body>
+    <script>
+      // Suppress ResizeObserver errors globally (before Vue loads)
+      window.addEventListener('error', function(e) {
+        if (e.message && e.message.indexOf('ResizeObserver') > -1) {
+          e.stopImmediatePropagation();
+          e.stopPropagation();
+          return false;
+        }
+      });
+    </script>
     <noscript>
       <strong>We're sorry but <%= htmlWebpackPlugin.options.title %> doesn't work properly without JavaScript enabled. Please enable it to continue.</strong>
     </noscript>

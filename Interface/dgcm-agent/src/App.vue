@@ -42,17 +42,17 @@
         <div class="sidebar-menu">
           <div 
             class="menu-item" 
-            :class="{ active: activeView === 'graph' }"
-            @click="activeView = 'graph'"
+            :class="{ active: activePanel === 'editor' }"
+            @click="activePanel = 'editor'"
           >
-            <el-icon class="menu-icon"><Share /></el-icon>
-            <span class="menu-text" v-show="!sidebarCollapsed">Graph Editor</span>
+            <el-icon class="menu-icon"><Edit /></el-icon>
+            <span class="menu-text" v-show="!sidebarCollapsed">Editor</span>
           </div>
           
           <div 
             class="menu-item"
-            :class="{ active: activeView === 'simulation' }"
-            @click="activeView = 'simulation'"
+            :class="{ active: activePanel === 'simulation' }"
+            @click="activePanel = 'simulation'"
           >
             <el-icon class="menu-icon"><TrendCharts /></el-icon>
             <span class="menu-text" v-show="!sidebarCollapsed">Simulation</span>
@@ -60,17 +60,17 @@
           
           <div 
             class="menu-item"
-            :class="{ active: activeView === 'filter' }"
-            @click="activeView = 'filter'"
+            :class="{ active: activePanel === 'comparison' }"
+            @click="activePanel = 'comparison'"
           >
-            <el-icon class="menu-icon"><Filter /></el-icon>
-            <span class="menu-text" v-show="!sidebarCollapsed">Filters</span>
+            <el-icon class="menu-icon"><Rank /></el-icon>
+            <span class="menu-text" v-show="!sidebarCollapsed">Comparison</span>
           </div>
 
           <div 
             class="menu-item"
-            :class="{ active: activeView === 'overview' }"
-            @click="activeView = 'overview'"
+            :class="{ active: activePanel === 'overview' }"
+            @click="activePanel = 'overview'"
           >
             <el-icon class="menu-icon"><DataAnalysis /></el-icon>
             <span class="menu-text" v-show="!sidebarCollapsed">Overview</span>
@@ -78,254 +78,208 @@
         </div>
       </div>
 
-      <!-- Main Content Area -->
+      <!-- Main Content: 2-row layout -->
       <div class="main-content">
-        <!-- Graph Editor View -->
-        <div v-show="activeView === 'graph'" class="view-container">
-          <div class="view-header">
-            <h2 class="view-title">
-              <el-icon><Share /></el-icon>
-              Graph Editor
-            </h2>
-            <div class="view-actions">
-              <el-switch v-model="editMode" active-text="Editing" inactive-text="View" />
-              <el-button type="primary" :disabled="!hasUnsavedChanges" @click="alertTodo('Save changes API / Export')">
-                <el-icon><Upload /></el-icon>
-                Save Changes
-              </el-button>
+        <!-- TOP ROW: Graph + Filters -->
+        <div class="top-row">
+          <!-- Graph Visualization (Always Visible/Pinned) -->
+          <div class="graph-section">
+            <div class="section-header">
+              <div class="header-left-section">
+                <h2 class="section-title">
+                  <el-icon><Share /></el-icon>
+                  Network Graph
+                </h2>
+                <el-tag v-if="selectedGraph" type="info" size="small">{{ selectedGraph }}</el-tag>
+              </div>
+              <div class="header-actions">
+                <el-switch v-model="editMode" active-text="Edit" inactive-text="View" size="small" />
+                <el-button @click="openLoadDialog" size="small" :icon="FolderOpened">Load</el-button>
+                <el-button @click="alertTodo('Create new graph')" size="small" :icon="Plus">New</el-button>
+                <el-button type="primary" size="small" :disabled="!hasUnsavedChanges" @click="alertTodo('Save changes API / Export')">
+                  <el-icon><Upload /></el-icon>
+                  Save
+                </el-button>
+              </div>
+            </div>
+            
+            <div class="graph-wrapper">
+              <div ref="graphContainer" class="graph-container"></div>
             </div>
           </div>
 
-          <div class="dashboard-grid">
-            <!-- Graph Visualization -->
-            <el-card class="dashboard-card graph-card" shadow="hover">
-              <template #header>
-                <div class="card-header">
-                  <span class="card-title">Network Visualization</span>
-                  <div class="card-actions">
-                    <el-button @click="openLoadDialog" size="small" :icon="FolderOpened">Load</el-button>
-                    <el-button @click="alertTodo('Create new graph')" size="small" :icon="Plus">New</el-button>
-                  </div>
-                </div>
-              </template>
-              <div ref="graphContainer" class="graph-container"></div>
-            </el-card>
+          <!-- RIGHT: Filters Section (Always Visible, Pinned) -->
+          <div class="filters-section">
+            <div class="section-header-compact">
+              <h3 class="section-title-compact">
+                <el-icon><Filter /></el-icon>
+                Filters
+              </h3>
+            </div>
+            
+            <div class="filters-content">
+              <el-radio-group v-model="filterMode" size="small" class="filter-mode-buttons">
+                <el-radio-button label="lag">Lag</el-radio-button>
+                <el-radio-button label="expert">Expert</el-radio-button>
+                <el-radio-button label="confidence">Confidence</el-radio-button>
+          </el-radio-group>
 
-            <!-- Node/Edge Editor Panel -->
-            <el-card class="dashboard-card editor-card" shadow="hover">
-              <template #header>
-                <div class="card-header">
-                  <span class="card-title">
-                    <el-icon><Edit /></el-icon>
-                    {{ selected.type === 'node' ? 'Node' : selected.type === 'edge' ? 'Edge' : 'Properties' }} Editor
-                  </span>
-                </div>
-              </template>
-              <div class="editor-content">
-                <div v-if="selected.type==='node'">
+          <div v-if="filterMode==='lag'" class="lag-controls">
+            <div class="lag-row">
+              <el-input-number v-model="lagRange[0]" :min="minLag" :max="lagRange[1]" :step="1" size="small" />
+              <span class="to-label">to</span>
+              <el-input-number v-model="lagRange[1]" :min="lagRange[0]" :max="maxLag" :step="1" size="small" />
+            </div>
+            <div class="lag-slider-wrap">
+              <el-slider v-model="lagRange" range :min="minLag" :max="maxLag" @change="applyLagFilter" />
+            </div>
+          </div>
+
+              <div v-else class="filter-placeholder">
+                <el-text size="small" type="info">{{ filterMode === 'expert' ? 'Expert' : 'Confidence' }} filter coming soon</el-text>
+          </div>
+          </div>
+      </div>
+          </div>
+
+        <!-- BOTTOM ROW: Dynamic Panel (Full Width) -->
+          <div class="bottom-row">
+          <div class="dynamic-panel">
+            <!-- Editor Panel (Node/Edge Editor) -->
+            <div v-show="activePanel === 'editor'" class="panel-content">
+              <div class="panel-header">
+                <h3 class="panel-title">
+                  <el-icon><Edit /></el-icon>
+                  {{ selected.type === 'node' ? 'Node' : selected.type === 'edge' ? 'Edge' : 'Properties' }} Editor
+                </h3>
+      </div>
+
+              <div class="panel-body">
+          <div v-if="selected.type==='node'">
                   <div class="selected-info">
                     <el-tag type="success" size="large" effect="dark">
                       <el-icon><Avatar /></el-icon>
                       {{ selected.id }}
                     </el-tag>
-                  </div>
-                  <NodeEditor 
-                    ref="nodeEditor"
-                    @save-node="handleSaveNode"
-                    @cancel-node="handleCancelNode"
-                  />
-                </div>
-                <div v-else-if="selected.type==='edge'">
+            </div>
+            <NodeEditor 
+              ref="nodeEditor"
+              @save-node="handleSaveNode"
+              @cancel-node="handleCancelNode"
+            />
+          </div>
+          <div v-else-if="selected.type==='edge'">
                   <div class="selected-info">
                     <el-tag type="warning" size="large" effect="dark">
                       <el-icon><Connection /></el-icon>
                       {{ getEdgeLabel(selected.id) }}
                     </el-tag>
-                  </div>
-                  <EdgeEditor 
-                    ref="edgeEditor"
-                    @save-edge="handleSaveEdge"
-                    @cancel-edge="handleCancelEdge"
-                  />
-                </div>
-                <div v-else class="empty-state">
-                  <el-empty description="Select a node or edge to edit">
-                    <el-icon :size="64" color="#cbd5e0"><Select /></el-icon>
-                  </el-empty>
-                </div>
-              </div>
-            </el-card>
+            </div>
+            <EdgeEditor 
+              ref="edgeEditor"
+              @save-edge="handleSaveEdge"
+              @cancel-edge="handleCancelEdge"
+            />
           </div>
-        </div>
+                <div v-else class="empty-state-panel">
+                  <el-empty description="Select a node or edge to edit" :image-size="60" />
+          </div>
+              </div>
+      </div>
+      
+            <!-- Simulation Panel -->
+            <div v-show="activePanel === 'simulation'" class="panel-content">
+              <div class="panel-header">
+                <h3 class="panel-title">
+                  <el-icon><TrendCharts /></el-icon>
+                  Simulation
+                </h3>
+                <div class="panel-actions">
+                  <el-text size="small" class="action-label">Length:</el-text>
+                  <el-input-number v-model="simLength" :min="0" :step="50" size="small" style="width: 100px;" />
+                  <el-button type="primary" size="small" @click="simulate" :icon="VideoPlay">Run</el-button>
+                </div>
+    </div>
 
-        <!-- Simulation View -->
-        <div v-show="activeView === 'simulation'" class="view-container">
-          <div class="view-header">
-            <h2 class="view-title">
-              <el-icon><TrendCharts /></el-icon>
-              Simulation & Analysis
-            </h2>
-            <div class="view-actions">
-              <span class="field-label">Simulation Length:</span>
-              <el-input-number v-model="simLength" :min="0" :step="50" size="default" />
-              <el-button type="primary" @click="simulate" :icon="VideoPlay">Run Simulation</el-button>
+              <div class="panel-body">
+                <div ref="plotContainer" class="plot-container-panel"></div>
+              </div>
+            </div>
+
+            <!-- Comparison Panel -->
+            <div v-show="activePanel === 'comparison'" class="panel-content">
+              <div class="panel-header">
+                <h3 class="panel-title">
+                  <el-icon><Rank /></el-icon>
+                  Algorithm Comparison
+                </h3>
+              </div>
+              
+              <div class="panel-body">
+                <AlgorithmComparison 
+                  :expert-edges="edgesDS ? edgesDS.get() : []"
+                  @accept-edge="handleAcceptEdge"
+                  @update-edge-lag="handleUpdateEdgeLag"
+                />
+              </div>
+            </div>
+
+            <!-- Overview Panel -->
+            <div v-show="activePanel === 'overview'" class="panel-content">
+              <div class="panel-header">
+                <h3 class="panel-title">
+                  <el-icon><DataAnalysis /></el-icon>
+                  Graph Overview
+                </h3>
+              </div>
+              
+              <div class="panel-body">
+                <div class="stats-grid-compact">
+                  <div class="stat-card-compact">
+                    <div class="stat-icon-compact" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                      <el-icon><Avatar /></el-icon>
+                    </div>
+                    <div class="stat-details-compact">
+                      <div class="stat-value">{{ nodesDS ? nodesDS.length : 0 }}</div>
+                      <div class="stat-label">Nodes</div>
+                    </div>
+                  </div>
+
+                  <div class="stat-card-compact">
+                    <div class="stat-icon-compact" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+                      <el-icon><Connection /></el-icon>
+                    </div>
+                    <div class="stat-details-compact">
+                      <div class="stat-value">{{ edgesDS ? edgesDS.length : 0 }}</div>
+                      <div class="stat-label">Edges</div>
+                    </div>
+                  </div>
+
+                  <div class="stat-card-compact">
+                    <div class="stat-icon-compact" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
+                      <el-icon><Timer /></el-icon>
+                    </div>
+                    <div class="stat-details-compact">
+                      <div class="stat-value">{{ lags.length }}</div>
+                      <div class="stat-label">Lags</div>
+                    </div>
+                  </div>
+                </div>
+
+                <el-descriptions :column="1" border style="margin-top: 16px;" size="small">
+                  <el-descriptions-item label="Current Graph">{{ selectedGraph || 'None' }}</el-descriptions-item>
+                  <el-descriptions-item label="Edit Mode">
+                    <el-tag :type="editMode ? 'success' : 'info'" size="small">{{ editMode ? 'Enabled' : 'Disabled' }}</el-tag>
+                  </el-descriptions-item>
+                  <el-descriptions-item label="Unsaved Changes">
+                    <el-tag :type="hasUnsavedChanges ? 'warning' : 'success'" size="small">{{ hasUnsavedChanges ? 'Yes' : 'No' }}</el-tag>
+                  </el-descriptions-item>
+                  <el-descriptions-item label="Lag Range">{{ minLag }} - {{ maxLag }}</el-descriptions-item>
+                  <el-descriptions-item label="Filter Mode">{{ filterMode }}</el-descriptions-item>
+                </el-descriptions>
+              </div>
             </div>
           </div>
-
-          <el-card class="dashboard-card full-width" shadow="hover">
-            <template #header>
-              <div class="card-header">
-                <span class="card-title">Time Series Results</span>
-                <el-button size="small" :icon="Download">Export Data</el-button>
-              </div>
-            </template>
-            <div ref="plotContainer" class="plot-container"></div>
-          </el-card>
-        </div>
-
-        <!-- Filter View -->
-        <div v-show="activeView === 'filter'" class="view-container">
-          <div class="view-header">
-            <h2 class="view-title">
-              <el-icon><Filter /></el-icon>
-              Graph Filters
-            </h2>
-          </div>
-
-          <div class="filter-grid">
-            <el-card class="dashboard-card" shadow="hover">
-              <template #header>
-                <div class="card-header">
-                  <span class="card-title">Filter Type</span>
-                </div>
-              </template>
-              <el-radio-group v-model="filterMode" size="large" class="filter-mode-group">
-                <el-radio-button label="lag">
-                  <el-icon><Timer /></el-icon>
-                  Lag Filter
-                </el-radio-button>
-                <el-radio-button label="expert">
-                  <el-icon><User /></el-icon>
-                  Expert Filter
-                </el-radio-button>
-                <el-radio-button label="confidence">
-                  <el-icon><Star /></el-icon>
-                  Confidence Filter
-                </el-radio-button>
-              </el-radio-group>
-            </el-card>
-
-            <el-card class="dashboard-card" shadow="hover" v-if="filterMode==='lag'">
-              <template #header>
-                <div class="card-header">
-                  <span class="card-title">Lag Range Configuration</span>
-                </div>
-              </template>
-              <div class="lag-controls">
-                <div class="lag-row">
-                  <el-input-number v-model="lagRange[0]" :min="minLag" :max="lagRange[1]" :step="1" size="large" />
-                  <span class="to-label">to</span>
-                  <el-input-number v-model="lagRange[1]" :min="lagRange[0]" :max="maxLag" :step="1" size="large" />
-                </div>
-                <div class="lag-slider-wrap">
-                  <el-slider v-model="lagRange" range :min="minLag" :max="maxLag" @change="applyLagFilter" />
-                </div>
-              </div>
-            </el-card>
-
-            <el-card class="dashboard-card" shadow="hover" v-else>
-              <template #header>
-                <div class="card-header">
-                  <span class="card-title">{{ filterMode === 'expert' ? 'Expert' : 'Confidence' }} Filter Settings</span>
-                </div>
-              </template>
-              <el-alert 
-                :title="`${filterMode === 'expert' ? 'Expert' : 'Confidence'} filter configuration coming soon`" 
-                type="info" 
-                :closable="false" 
-              />
-            </el-card>
-          </div>
-        </div>
-
-        <!-- Overview/Stats View -->
-        <div v-show="activeView === 'overview'" class="view-container">
-          <div class="view-header">
-            <h2 class="view-title">
-              <el-icon><DataAnalysis /></el-icon>
-              Graph Overview
-            </h2>
-          </div>
-
-          <div class="stats-grid">
-            <el-card class="stat-card" shadow="hover">
-              <div class="stat-content">
-                <div class="stat-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-                  <el-icon><Avatar /></el-icon>
-                </div>
-                <div class="stat-details">
-                  <div class="stat-value">{{ nodesDS ? nodesDS.length : 0 }}</div>
-                  <div class="stat-label">Total Nodes</div>
-                </div>
-              </div>
-            </el-card>
-
-            <el-card class="stat-card" shadow="hover">
-              <div class="stat-content">
-                <div class="stat-icon" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
-                  <el-icon><Connection /></el-icon>
-                </div>
-                <div class="stat-details">
-                  <div class="stat-value">{{ edgesDS ? edgesDS.length : 0 }}</div>
-                  <div class="stat-label">Total Edges</div>
-                </div>
-              </div>
-            </el-card>
-
-            <el-card class="stat-card" shadow="hover">
-              <div class="stat-content">
-                <div class="stat-icon" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
-                  <el-icon><Timer /></el-icon>
-                </div>
-                <div class="stat-details">
-                  <div class="stat-value">{{ lags.length }}</div>
-                  <div class="stat-label">Lag Variations</div>
-                </div>
-              </div>
-            </el-card>
-
-            <el-card class="stat-card" shadow="hover">
-              <div class="stat-content">
-                <div class="stat-icon" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);">
-                  <el-icon><Document /></el-icon>
-                </div>
-                <div class="stat-details">
-                  <div class="stat-value">{{ selectedGraph || 'None' }}</div>
-                  <div class="stat-label">Current Graph</div>
-                </div>
-              </div>
-            </el-card>
-          </div>
-
-          <el-card class="dashboard-card full-width" shadow="hover" style="margin-top: 20px;">
-            <template #header>
-              <div class="card-header">
-                <span class="card-title">Graph Information</span>
-              </div>
-            </template>
-            <el-descriptions :column="2" border>
-              <el-descriptions-item label="Edit Mode">
-                <el-tag :type="editMode ? 'success' : 'info'">{{ editMode ? 'Enabled' : 'Disabled' }}</el-tag>
-              </el-descriptions-item>
-              <el-descriptions-item label="Unsaved Changes">
-                <el-tag :type="hasUnsavedChanges ? 'warning' : 'success'">{{ hasUnsavedChanges ? 'Yes' : 'No' }}</el-tag>
-              </el-descriptions-item>
-              <el-descriptions-item label="Min Lag">{{ minLag }}</el-descriptions-item>
-              <el-descriptions-item label="Max Lag">{{ maxLag }}</el-descriptions-item>
-              <el-descriptions-item label="Current Filter">{{ filterMode }}</el-descriptions-item>
-              <el-descriptions-item label="Simulation Length">{{ simLength }}</el-descriptions-item>
-            </el-descriptions>
-          </el-card>
         </div>
       </div>
     </div>
@@ -374,23 +328,26 @@
 </template>
 
 <script>
+import { markRaw } from 'vue'
 import { Network, DataSet, DataView } from 'vis-network/standalone/umd/vis-network'
 import Plotly from 'plotly.js/dist/plotly'
 import apiClient from '@/axiosConfig.js'
 import NodeEditor from '@/containers/NodeEditor.vue'
 import EdgeEditor from '@/containers/EdgeEditor.vue'
+import AlgorithmComparison from '@/containers/AlgorithmComparison.vue'
 
 export default {
   name: 'App',
   components: {
     NodeEditor,
-    EdgeEditor
+    EdgeEditor,
+    AlgorithmComparison
   },
   data() {
     return {
       // Dashboard
       sidebarCollapsed: false,
-      activeView: 'overview',
+      activePanel: 'editor', // Which panel is shown in right column
       
       // graph
       network: null,
@@ -433,9 +390,7 @@ export default {
     openLoadDialog() {
       this.loadDialogVisible = true
       apiClient.post('/all_graphs').then(res => {
-        console.log('Available graphs response:', res.data)
         this.availableGraphs = res.data || []
-        console.log('Set availableGraphs to:', this.availableGraphs)
       }).catch(err => {
         console.error('Error fetching graphs:', err)
         this.availableGraphs = []
@@ -445,9 +400,9 @@ export default {
     loadSelected() {
       apiClient.post('/load_graph', { graph_name: this.selectedGraph }).then(res => {
         const pkg = res.data
-        // build datasets
-        this.nodesDS = new DataSet(pkg.graph.nodes)
-        this.edgesDS = new DataSet(pkg.graph.edges)
+        // Mark DataSets as non-reactive to prevent Vue proxy issues
+        this.nodesDS = markRaw(new DataSet(pkg.graph.nodes))
+        this.edgesDS = markRaw(new DataSet(pkg.graph.edges))
         this.lags = pkg.lags || []
         if (this.lags.length > 0) {
           this.minLag = Math.min(...this.lags)
@@ -457,10 +412,9 @@ export default {
           this.minLag = 0; this.maxLag = 0; this.lagRange = [0, 0]
         }
 
-        this.editMode = false  // Set to view mode after loading
+        this.editMode = false
         this.renderNetwork()
         this.loadDialogVisible = false
-        this.statusText = `Loaded graph: ${this.selectedGraph}`
         this.$message.success(`Graph "${this.selectedGraph}" loaded successfully`)
       })
     },
@@ -473,7 +427,6 @@ export default {
         headers: { 'Content-Type': 'multipart/form-data' }
       }).then(res => {
         this.$message.success('Graph uploaded successfully')
-        // Automatically load the newly uploaded graph
         this.selectedGraph = res.data.graph_name
         this.availableGraphs.push(res.data.graph_name)
         this.loadSelected()
@@ -492,26 +445,41 @@ export default {
 
     renderNetwork() {
       const container = this.$refs.graphContainer
+      if (!container) return
+      
       const options = {
         manipulation: { enabled: this.editMode },
-        interaction: { hover: true }
+        interaction: { hover: true },
+        physics: {
+          stabilization: {
+            enabled: true,
+            iterations: 100
+          }
+        },
+        layout: {
+          improvedLayout: false
+        }
       }
       const filter = (edge) => edge.lag >= this.lagRange[0] && edge.lag <= this.lagRange[1]
-      this.edgesView = new DataView(this.edgesDS, { filter })
+      this.edgesView = markRaw(new DataView(this.edgesDS, { filter }))
+      
       if (!this.network) {
-        this.network = new Network(container, { nodes: this.nodesDS, edges: this.edgesView }, options)
+        // Use markRaw to prevent Vue reactivity from wrapping the network instance
+        // This prevents "Cannot read private member" errors when Vue tries to proxy it
+        this.network = markRaw(new Network(container, { nodes: this.nodesDS, edges: this.edgesView }, options))
         
-        // Use the select event to properly determine what was selected
+        // Stop physics after stabilization to prevent continuous movement
+        this.network.once('stabilizationIterationsDone', () => {
+          this.network.setOptions({ physics: false })
+        })
+        
         this.network.on('select', params => {
-          // Check if a node was selected (nodes array has items and edges array is empty or we prioritize nodes)
           if (params.nodes.length > 0) {
             this.handleNodeSelection(params.nodes[0])
           } 
-          // Check if an edge was selected (only when no nodes are selected)
           else if (params.edges.length > 0) {
             this.handleEdgeSelection(params.edges[0])
           }
-          // Nothing selected
           else {
             this.selected = { type: null, id: null }
           }
@@ -525,6 +493,7 @@ export default {
     handleNodeSelection(nodeId) {
       if (!nodeId) return
       this.selected = { type: 'node', id: nodeId }
+      this.activePanel = 'editor' // Switch to editor panel
       this.$nextTick(() => {
         const nodeData = this.nodesDS.get(nodeId)
         if (this.$refs.nodeEditor) {
@@ -537,6 +506,7 @@ export default {
     handleEdgeSelection(edgeId) {
       if (!edgeId) return
       this.selected = { type: 'edge', id: edgeId }
+      this.activePanel = 'editor' // Switch to editor panel
       this.$nextTick(() => {
         const edgeData = this.edgesDS.get(edgeId)
         if (edgeData && this.$refs.edgeEditor) {
@@ -557,7 +527,6 @@ export default {
     handleSaveNode(payload) {
       const { edit_type, data } = payload
       if (edit_type === 'edit') {
-        // Update existing node
         const nodeId = data.nodeName
         const updateData = {
           id: nodeId,
@@ -567,9 +536,7 @@ export default {
         this.nodesDS.update(updateData)
         this.$message.success(`Node "${nodeId}" updated successfully`)
         this.hasUnsavedChanges = true
-        this.statusText = 'Unsaved changes'
       }
-      // Clear selection after save
       this.network.unselectAll()
       this.selected = { type: null, id: null }
     },
@@ -582,7 +549,6 @@ export default {
     handleSaveEdge(payload) {
       const { edit_type, data } = payload
       if (edit_type === 'edit') {
-        // Update existing edge
         const edgeId = this.selected.id
         const updateData = {
           id: edgeId,
@@ -594,9 +560,7 @@ export default {
         this.edgesDS.update(updateData)
         this.$message.success(`Edge "${data.from} → ${data.to}" updated successfully`)
         this.hasUnsavedChanges = true
-        this.statusText = 'Unsaved changes'
       }
-      // Clear selection after save
       this.network.unselectAll()
       this.selected = { type: null, id: null }
     },
@@ -624,6 +588,50 @@ export default {
         .catch(() => {
           this.alertTodo('Simulation failed or backend not running')
         })
+    },
+
+    // Algorithm Comparison handlers
+    handleAcceptEdge(edge) {
+      if (!this.edgesDS) {
+        this.$message.warning('Load a graph first')
+        return
+      }
+      
+      const newEdge = {
+        id: `${edge.from}-${edge.to}-${edge.lag}`,
+        from: edge.from,
+        to: edge.to,
+        lag: edge.lag,
+        label: `lag ${edge.lag}`,
+        arrows: 'to',
+        weight: edge.weight,
+        confidence: edge.confidence
+      }
+      
+      this.edgesDS.add(newEdge)
+      this.hasUnsavedChanges = true
+      this.$message.success(`Added edge: ${edge.from} → ${edge.to} (lag ${edge.lag})`)
+    },
+
+    handleUpdateEdgeLag(payload) {
+      if (!this.edgesDS) {
+        this.$message.warning('Load a graph first')
+        return
+      }
+      
+      const { from, to, lag, newLag } = payload
+      const edgeId = `${from}-${to}-${lag}`
+      const existingEdge = this.edgesDS.get(edgeId)
+      
+      if (existingEdge) {
+        this.edgesDS.update({
+          id: edgeId,
+          lag: newLag,
+          label: `lag ${newLag}`
+        })
+        this.hasUnsavedChanges = true
+        this.$message.success(`Updated lag for ${from} → ${to} from ${lag} to ${newLag}`)
+      }
     },
   },
   watch: {
@@ -727,6 +735,7 @@ export default {
   flex-direction: column;
   padding: 20px 0;
   position: relative;
+  z-index: 100;
 }
 
 .sidebar.collapsed {
@@ -785,278 +794,336 @@ export default {
   white-space: nowrap;
 }
 
-/* Main Content */
+/* Main Content: 2-row layout */
 .main-content {
+  display: flex; 
+  flex-direction: column; 
   flex: 1;
-  overflow-y: auto;
-  padding: 24px;
+  gap: 16px;
+  padding: 16px;
+  overflow: hidden;
 }
 
-.view-container {
-  animation: fadeIn 0.3s ease;
+/* Top Row: Graph + Filters */
+.top-row {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  overflow: hidden;
+  min-height: 0;
+  max-height: calc(100vh - 64px - 350px - 48px); /* viewport - header - bottom row - padding */
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Graph Section (Left side of top row) */
+.graph-section {
+  flex: 1;
+  display: flex; 
+  flex-direction: column; 
+  background: white;
+  border-radius: 12px; 
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  min-height: 0;
+  max-height: 100%;
+  height: 100%;
 }
 
-.view-header {
+.section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
-  padding: 20px 24px;
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  padding: 16px 20px;
+  border-bottom: 2px solid #f3f4f6;
+  background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+  flex-shrink: 0;
 }
 
-.view-title {
+.header-left-section {
+  display: flex; 
+  align-items: center; 
+  gap: 12px;
+}
+
+.section-title { 
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 24px;
-  font-weight: 700;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 600;
   color: #2d3748;
   margin: 0;
 }
 
-.view-actions {
+.header-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
-/* Dashboard Grid */
-.dashboard-grid {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 24px;
-}
-
-.dashboard-card {
-  border-radius: 12px;
+.graph-wrapper {
+  flex: 1;
+  padding: 16px;
   overflow: hidden;
-  transition: all 0.3s ease;
+  min-height: 0; /* Important: allows flex child to shrink below content size */
+  max-height: 100%;
+  position: relative;
 }
 
-.dashboard-card.full-width {
-  grid-column: 1 / -1;
+.graph-container { 
+  width: 100%;
+  height: 100%;
+  background: #fafbfc;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  min-height: 0; /* Prevent uncontrolled growth */
+  max-height: 100%;
 }
 
-.dashboard-card:hover {
-  transform: translateY(-2px);
-}
-
-.graph-card {
-  min-height: 600px;
-}
-
-.editor-card {
-  max-height: 600px;
-  overflow-y: auto;
-}
-
-.card-header {
+/* Filters Section (Right side of top row, Pinned) */
+.filters-section {
+  width: 320px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  flex-shrink: 0;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
 }
 
-.card-title {
+/* Bottom Row: Dynamic Panel (Full Width) */
+.bottom-row {
+  height: 350px;
+  flex-shrink: 0;
+}
+
+.section-header-compact {
+  padding: 12px 16px;
+  border-bottom: 2px solid #f3f4f6;
+  background: linear-gradient(135deg, #e0f7fa 0%, #b2ebf2 100%);
+}
+
+.section-title-compact {
+  display: flex; 
+  align-items: center; 
+  gap: 8px;
+  font-size: 15px;
   font-weight: 600;
   color: #2d3748;
-  font-size: 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  margin: 0;
 }
 
-.card-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.graph-container {
-  height: 500px;
-  background: #f8f9fa;
-  border-radius: 8px;
-}
-
-.editor-content {
-  padding: 16px 0;
-}
-
-.selected-info {
-  margin-bottom: 20px;
-  display: flex;
-  justify-content: center;
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 400px;
-}
-
-/* Filter Grid */
-.filter-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-}
-
-.filter-mode-group {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-}
-
-.filter-mode-group :deep(.el-radio-button) {
-  width: 100%;
-}
-
-.filter-mode-group :deep(.el-radio-button__inner) {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+.filters-content {
   padding: 16px;
-  font-size: 15px;
-  border-radius: 8px !important;
+}
+
+.filter-mode-buttons {
+  width: 100%;
+  display: flex;
+  margin-bottom: 16px;
+}
+
+.filter-mode-buttons :deep(.el-radio-button) {
+  flex: 1;
+}
+
+.filter-mode-buttons :deep(.el-radio-button__inner) {
+  width: 100%;
+  padding: 8px;
+  font-size: 13px;
 }
 
 .lag-controls {
-  padding: 20px;
-}
-
-.lag-row {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 24px;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.to-label {
+.lag-row { 
+  display: flex; 
+  align-items: center; 
+  gap: 10px; 
+}
+
+.to-label { 
   color: #718096;
+  font-size: 13px;
   font-weight: 600;
-  font-size: 14px;
 }
 
 .lag-slider-wrap {
-  padding: 8px 16px;
+  padding: 0 8px;
 }
 
-/* Stats Grid */
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 24px;
-  margin-bottom: 24px;
+.filter-placeholder {
+  padding: 16px;
+  text-align: center;
+  background: #f7fafc;
+  border-radius: 8px;
 }
 
-.stat-card {
+/* Dynamic Panel (Bottom row, full width, Changes based on sidebar) */
+.dynamic-panel {
+  width: 100%;
+  height: 100%;
+  background: white;
   border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   overflow: hidden;
-  transition: all 0.3s ease;
+  display: flex;
+  flex-direction: column;
 }
 
-.stat-card:hover {
-  transform: translateY(-4px) scale(1.02);
+.panel-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
 }
 
-.stat-content {
+.panel-header {
+  padding: 12px 16px;
+  border-bottom: 2px solid #f3f4f6;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e9ecef 100%);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.panel-title {
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 24px;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #2d3748;
+  margin: 0;
 }
 
-.stat-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 12px;
+.panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.action-label {
+  color: #4a5568;
+  font-weight: 600;
+}
+
+.panel-body {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.selected-info {
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: center;
+}
+
+.empty-state-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+}
+
+.plot-container-panel {
+  width: 100%;
+  min-height: 300px;
+  background: #fafbfc;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+/* Stats Grid Compact */
+.stats-grid-compact {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.stat-card-compact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.stat-card-compact:hover {
+  transform: translateX(4px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.stat-icon-compact {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
-  font-size: 32px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  font-size: 22px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  flex-shrink: 0;
 }
 
-.stat-details {
+.stat-details-compact {
   flex: 1;
 }
 
 .stat-value {
-  font-size: 28px;
+  font-size: 20px;
   font-weight: 700;
   color: #2d3748;
   line-height: 1.2;
 }
 
 .stat-label {
-  font-size: 14px;
+  font-size: 12px;
   color: #718096;
   font-weight: 500;
-  margin-top: 4px;
-}
-
-/* Plot Container */
-.plot-container {
-  min-height: 400px;
-  background: #f8f9fa;
-  border-radius: 8px;
-  padding: 16px;
-}
-
-/* Field Label */
-.field-label {
-  color: #4a5568;
-  font-size: 14px;
-  font-weight: 600;
+  margin-top: 2px;
 }
 
 /* Responsive Design */
 @media (max-width: 1400px) {
-  .dashboard-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .stats-grid {
-    grid-template-columns: repeat(2, 1fr);
+  .filters-section {
+    width: 280px;
   }
 }
 
-@media (max-width: 768px) {
-  .sidebar {
-    width: 72px;
-  }
-  
+@media (max-width: 1200px) {
   .sidebar.collapsed {
     width: 0;
   }
   
-  .dashboard-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .filter-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .stats-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .view-header {
+  .top-row {
     flex-direction: column;
-    gap: 16px;
+  }
+  
+  .filters-section {
+    width: 100%;
+    height: auto;
+    flex-shrink: 1;
+  }
+  
+  .graph-section {
+    min-height: 300px;
+  }
+  
+  .bottom-row {
+    min-height: 350px;
+    height: auto;
   }
 }
 </style>
+
+
