@@ -658,14 +658,14 @@ export default {
 <style scoped>
 /* Main Container */
 #basic-info, #comb-options, #common-end {
-  background: linear-gradient(135deg, #e0f7fa 0%, #b2ebf2 100%);
-  padding: 30px;
-  border-radius: 16px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
-  margin-bottom: 24px;
-  max-width: 900px;
-  margin-left: auto;
-  margin-right: auto;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  margin-bottom: 16px;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 .common-options {
