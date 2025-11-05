@@ -20,7 +20,7 @@
             v-if="config.key === 'nodeName'"
             v-model="nodeName"
             size="small"
-            :disabled="edit_type==='edit'"
+            :disabled="currentEditType==='edit'"
             placeholder="Enter name"/>
           
           <!-- Node Type -->
@@ -146,12 +146,13 @@
 </template>
 
 <script>
+/* eslint-disable no-unused-vars */
 import { Plus, Close, Check } from '@element-plus/icons-vue'
+/* eslint-enable no-unused-vars */
 import { ElMessage } from 'element-plus'
 
 export default {
   name: 'NodeEditorTable',
-  components: { Plus, Close, Check },
   
   props: {
     dbNode: Object,
@@ -175,6 +176,7 @@ export default {
       newItemInputValue: '',
       alertShow: false,
       alertMsg: '',
+      internalEditType: 'create',
 
       // Always visible configs
       defaultConfigs: ['nodeName', 'nodeType'],
@@ -194,6 +196,10 @@ export default {
   },
 
   computed: {
+    currentEditType() {
+      return this.internalEditType || this.edit_type || 'create'
+    },
+
     activeConfigs() {
       return this.allConfigs.filter(c => this.activeConfigKeys.includes(c.key))
     },
@@ -212,7 +218,7 @@ export default {
   },
 
   watch: {
-    nodeType(newType, oldType) {
+    nodeType(newType) {
       // Auto-add type-specific configs
       if (newType === 'continuous' && !this.activeConfigKeys.includes('range')) {
         this.activeConfigKeys.push('range')
@@ -268,6 +274,42 @@ export default {
           this.activeConfigKeys.push('memo')
         }
       }
+    },
+
+    // Methods for compatibility with ref-based usage
+    setData(nodeData) {
+      const defaults = {
+        nodeName: '',
+        nodeType: 'continuous',
+        valRange: [0, 1],
+        valOffset: 0,
+        valChips: [],
+        memo: ''
+      }
+
+      this.nodeName = nodeData.id || defaults.nodeName
+      this.nodeType = nodeData.type || defaults.nodeType
+      this.valRange = nodeData.range || defaults.valRange
+      this.valOffset = nodeData.offset || defaults.valOffset
+      this.valChips = nodeData.val_encode ? Object.keys(nodeData.val_encode) : defaults.valChips
+      this.memo = nodeData.memo || defaults.memo
+
+      // Set active configs based on node data
+      this.activeConfigKeys = ['nodeName', 'nodeType']
+      
+      if (this.nodeType === 'continuous') {
+        this.activeConfigKeys.push('range')
+      } else if (this.nodeType === 'categorical' && this.valChips.length > 0) {
+        this.activeConfigKeys.push('categories')
+      }
+      
+      if (this.memo) {
+        this.activeConfigKeys.push('memo')
+      }
+    },
+
+    setEditMode(mode) {
+      this.internalEditType = mode
     },
 
     confirmAddConfig() {
@@ -332,7 +374,7 @@ export default {
       }
 
       this.$emit('save-node', {
-        edit_type: this.edit_type,
+        edit_type: this.currentEditType,
         data: {
           nodeName: this.nodeName,
           attr: attr

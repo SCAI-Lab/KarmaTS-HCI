@@ -162,7 +162,7 @@
                       {{ selected.id }}
                     </el-tag>
             </div>
-            <NodeEditor 
+            <NodeEditorTable 
               ref="nodeEditor"
               @save-node="handleSaveNode"
               @cancel-node="handleCancelNode"
@@ -175,7 +175,7 @@
                       {{ getEdgeLabel(selected.id) }}
                     </el-tag>
             </div>
-            <EdgeEditor 
+            <EdgeEditorTable 
               ref="edgeEditor"
               @save-edge="handleSaveEdge"
               @cancel-edge="handleCancelEdge"
@@ -332,15 +332,15 @@ import { markRaw } from 'vue'
 import { Network, DataSet, DataView } from 'vis-network/standalone/umd/vis-network'
 import Plotly from 'plotly.js/dist/plotly'
 import apiClient from '@/axiosConfig.js'
-import NodeEditor from '@/containers/NodeEditor.vue'
-import EdgeEditor from '@/containers/EdgeEditor.vue'
+import NodeEditorTable from '@/containers/NodeEditorTable.vue'
+import EdgeEditorTable from '@/containers/EdgeEditorTable.vue'
 import AlgorithmComparison from '@/containers/AlgorithmComparison.vue'
 
 export default {
   name: 'App',
   components: {
-    NodeEditor,
-    EdgeEditor,
+    NodeEditorTable,
+    EdgeEditorTable,
     AlgorithmComparison
   },
   data() {
