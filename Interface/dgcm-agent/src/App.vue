@@ -5,17 +5,17 @@
       <div class="header-left">
         <div class="logo-container">
           <el-icon class="logo-icon"><Histogram /></el-icon>
-          <span class="logo-text">GraphicalTS</span>
+          <span class="logo-text">KarmaTS</span>
         </div>
         <el-divider direction="vertical" class="header-divider" />
-        <span class="header-subtitle">Dynamic Causal Graph Modeling</span>
+        <span class="header-subtitle">Time‑series simulation with causal dynamics</span>
       </div>
       <div class="header-right">
         <el-badge :value="hasUnsavedChanges ? '!' : ''" class="item" :hidden="!hasUnsavedChanges">
           <el-button :icon="Document" circle />
         </el-badge>
         <el-dropdown>
-          <el-avatar :size="36" style="background-color: #667eea; cursor: pointer;">
+          <el-avatar :size="36" style="background-color: #0EA5E9; cursor: pointer;">
             <el-icon><User /></el-icon>
           </el-avatar>
           <template #dropdown>
@@ -46,7 +46,7 @@
             @click="activePanel = 'editor'"
           >
             <el-icon class="menu-icon"><Edit /></el-icon>
-            <span class="menu-text" v-show="!sidebarCollapsed">Editor</span>
+            <span class="menu-text" v-show="!sidebarCollapsed">Graph Editor</span>
           </div>
           
           <div 
@@ -64,7 +64,7 @@
             @click="activePanel = 'comparison'"
           >
             <el-icon class="menu-icon"><Rank /></el-icon>
-            <span class="menu-text" v-show="!sidebarCollapsed">Comparison</span>
+            <span class="menu-text" v-show="!sidebarCollapsed">Algorithms</span>
           </div>
 
           <div 
@@ -88,7 +88,7 @@
               <div class="header-left-section">
                 <h2 class="section-title">
                   <el-icon><Share /></el-icon>
-                  Network Graph
+                  Graph
                 </h2>
                 <el-tag v-if="selectedGraph" type="info" size="small">{{ selectedGraph }}</el-tag>
               </div>
@@ -110,21 +110,29 @@
 
           <!-- RIGHT: Filters Section (Always Visible, Pinned) -->
           <div class="filters-section">
-            <div class="section-header-compact">
-              <h3 class="section-title-compact">
+            <div class="filters-header">
+              <h3 class="filters-title">
                 <el-icon><Filter /></el-icon>
                 Filters
               </h3>
             </div>
             
             <div class="filters-content">
-              <el-radio-group v-model="filterMode" size="small" class="filter-mode-buttons">
+              <el-radio-group v-model="filterMode" size="small" class="filter-mode-buttons" @change="applyLagFilter">
                 <el-radio-button label="lag">Lag</el-radio-button>
                 <el-radio-button label="expert">Expert</el-radio-button>
                 <el-radio-button label="confidence">Confidence</el-radio-button>
           </el-radio-group>
 
           <div v-if="filterMode==='lag'" class="lag-controls">
+            <!-- Use checkboxes when unique values <= 6 -->
+            <div v-if="useLagCheckboxes" class="lag-checkboxes single-col">
+              <el-checkbox-group v-model="lagSelectedSet" @change="applyLagFilter">
+                <el-checkbox v-for="l in uniqueLags" :key="l" :label="l">{{ l }}</el-checkbox>
+              </el-checkbox-group>
+            </div>
+            <!-- Otherwise use range slider + inputs -->
+            <div v-else>
             <div class="lag-row">
               <el-input-number v-model="lagRange[0]" :min="minLag" :max="lagRange[1]" :step="1" size="small" />
               <span class="to-label">to</span>
@@ -134,34 +142,45 @@
               <el-slider v-model="lagRange" range :min="minLag" :max="maxLag" @change="applyLagFilter" />
             </div>
           </div>
+          </div>
 
-              <div v-else class="filter-placeholder">
-                <el-text size="small" type="info">{{ filterMode === 'expert' ? 'Expert' : 'Confidence' }} filter coming soon</el-text>
-          </div>
-          </div>
+          <div v-else-if="filterMode==='expert'" class="expert-controls single-col">
+            <el-text size="small" type="info" style="margin-bottom:8px; display:block;">Select virtual experts</el-text>
+            <el-checkbox-group v-model="selectedExperts" @change="applyLagFilter">
+              <el-checkbox v-for="ex in expertOptions" :key="ex" :label="ex">{{ ex }}</el-checkbox>
+            </el-checkbox-group>
       </div>
+
+          <div v-else-if="filterMode==='confidence'" class="confidence-controls">
+            <div class="lag-row">
+              <el-input-number v-model="confidenceRange[0]" :min="0" :max="confidenceRange[1]" :step="0.01" size="small" />
+              <span class="to-label">to</span>
+              <el-input-number v-model="confidenceRange[1]" :min="confidenceRange[0]" :max="1" :step="0.01" size="small" />
           </div>
+            <div class="lag-slider-wrap">
+              <el-slider v-model="confidenceRange" range :min="0" :max="1" :step="0.01" @change="applyLagFilter" />
+        </div>
+            </div>
+          </div>
+        </div>
+        </div>
 
         <!-- BOTTOM ROW: Dynamic Panel (Full Width) -->
           <div class="bottom-row">
           <div class="dynamic-panel">
-            <!-- Editor Panel (Node/Edge Editor) -->
+            <!-- Graph Editor Panel (Node/Edge) -->
             <div v-show="activePanel === 'editor'" class="panel-content">
               <div class="panel-header">
                 <h3 class="panel-title">
                   <el-icon><Edit /></el-icon>
-                  {{ selected.type === 'node' ? 'Node' : selected.type === 'edge' ? 'Edge' : 'Properties' }} Editor
+                  <span v-if="selected.type === 'node'">Graph Editor — Node: <strong>{{ selected.id }}</strong></span>
+                  <span v-else-if="selected.type === 'edge'">Graph Editor — Edge: <strong>{{ getEdgeLabel(selected.id) }}</strong></span>
+                  <span v-else>Graph Editor</span>
                 </h3>
       </div>
 
               <div class="panel-body">
           <div v-if="selected.type==='node'">
-                  <div class="selected-info">
-                    <el-tag type="success" size="large" effect="dark">
-                      <el-icon><Avatar /></el-icon>
-                      {{ selected.id }}
-                    </el-tag>
-            </div>
             <NodeEditorTable 
               ref="nodeEditor"
               @save-node="handleSaveNode"
@@ -169,12 +188,6 @@
             />
           </div>
           <div v-else-if="selected.type==='edge'">
-                  <div class="selected-info">
-                    <el-tag type="warning" size="large" effect="dark">
-                      <el-icon><Connection /></el-icon>
-                      {{ getEdgeLabel(selected.id) }}
-                    </el-tag>
-            </div>
             <EdgeEditorTable 
               ref="edgeEditor"
               @save-edge="handleSaveEdge"
@@ -195,7 +208,7 @@
                   Simulation
                 </h3>
                 <div class="panel-actions">
-                  <el-text size="small" class="action-label">Length:</el-text>
+                  <el-text size="small" class="action-label">Time steps:</el-text>
                   <el-input-number v-model="simLength" :min="0" :step="50" size="small" style="width: 100px;" />
                   <el-button type="primary" size="small" @click="simulate" :icon="VideoPlay">Run</el-button>
                 </div>
@@ -206,12 +219,12 @@
               </div>
             </div>
 
-            <!-- Comparison Panel -->
+            <!-- Algorithms Panel -->
             <div v-show="activePanel === 'comparison'" class="panel-content">
               <div class="panel-header">
                 <h3 class="panel-title">
                   <el-icon><Rank /></el-icon>
-                  Algorithm Comparison
+                  Algorithms
                 </h3>
               </div>
               
@@ -335,6 +348,25 @@ import apiClient from '@/axiosConfig.js'
 import NodeEditorTable from '@/containers/NodeEditorTable.vue'
 import EdgeEditorTable from '@/containers/EdgeEditorTable.vue'
 import AlgorithmComparison from '@/containers/AlgorithmComparison.vue'
+import { 
+  Expand, 
+  Fold, 
+  FolderOpened,
+  Document,
+  User,
+  Setting,
+  QuestionFilled,
+  Histogram,
+  Share,
+  Upload,
+  Filter,
+  Edit,
+  Avatar,
+  Connection,
+  TrendCharts,
+  Rank,
+  DataAnalysis
+} from '@element-plus/icons-vue'
 
 export default {
   name: 'App',
@@ -345,6 +377,24 @@ export default {
   },
   data() {
     return {
+      // Icons
+      Expand,
+      Fold,
+      FolderOpened,
+      Document,
+      User,
+      Setting,
+      QuestionFilled,
+      Histogram,
+      Share,
+      Upload,
+      Filter,
+      Edit,
+      Avatar,
+      Connection,
+      TrendCharts,
+      Rank,
+      DataAnalysis,
       // Dashboard
       sidebarCollapsed: false,
       activePanel: 'editor', // Which panel is shown in right column
@@ -359,6 +409,17 @@ export default {
       minLag: 0,
       maxLag: 0,
       filterMode: 'lag',
+      // Lag filter (checkbox variant)
+      lagSelectedSet: [],
+      
+      // Expert mock + selection
+      expertOptions: ['Virtual Expert A', 'Virtual Expert B', 'Virtual Expert C'],
+      selectedExperts: ['Virtual Expert A', 'Virtual Expert B', 'Virtual Expert C'],
+      edgeExpertMap: {}, // edgeId -> [experts]
+
+      // Confidence mock + range
+      edgeConfidenceMap: {}, // edgeId -> [0,1]
+      confidenceRange: [0, 1],
 
       // selection
       selected: { type: null, id: null },
@@ -376,6 +437,14 @@ export default {
 
       // simulate
       simLength: 100,
+    }
+  },
+  computed: {
+    uniqueLags() {
+      return Array.from(new Set(this.lags || [])).sort((a, b) => a - b)
+    },
+    useLagCheckboxes() {
+      return this.uniqueLags.length > 0 && this.uniqueLags.length <= 6
     }
   },
   methods: {
@@ -408,9 +477,29 @@ export default {
           this.minLag = Math.min(...this.lags)
           this.maxLag = Math.max(...this.lags)
           this.lagRange = [this.minLag, this.maxLag]
+          this.lagSelectedSet = Array.from(new Set(this.lags)).sort((a,b)=>a-b)
         } else {
           this.minLag = 0; this.maxLag = 0; this.lagRange = [0, 0]
+          this.lagSelectedSet = []
         }
+
+        // Populate mock expert/confidence data per edge
+        this.edgeExpertMap = {}
+        this.edgeConfidenceMap = {}
+        const expertPool = this.expertOptions
+        const edges = pkg.graph.edges || []
+        edges.forEach(e => {
+          const id = e.id || `${e.from}_${e.to}_${e.lag}`
+          // Assign 1-2 random experts
+          const assigned = []
+          expertPool.forEach(ex => { if (Math.random() > 0.5) assigned.push(ex) })
+          if (assigned.length === 0) assigned.push(expertPool[Math.floor(Math.random()*expertPool.length)])
+          this.edgeExpertMap[id] = assigned
+          // Confidence 0-1 mock
+          this.edgeConfidenceMap[id] = Math.round((0.4 + Math.random()*0.6) * 100) / 100
+        })
+        this.selectedExperts = [...this.expertOptions]
+        this.confidenceRange = [0, 1]
 
         this.editMode = false
         this.renderNetwork()
@@ -574,7 +663,7 @@ export default {
           }
         }
       }
-      const filter = (edge) => edge.lag >= this.lagRange[0] && edge.lag <= this.lagRange[1]
+      const filter = this.getEdgeFilter()
       this.edgesView = markRaw(new DataView(this.edgesDS, { filter }))
       
       if (!this.network) {
@@ -684,8 +773,55 @@ export default {
       this.selected = { type: null, id: null }
     },
 
+    unique(arr) { return Array.from(new Set(arr)) },
+
+    getEdgeFilter() {
+      // Capture current state for closure
+      const mode = this.filterMode
+      const range = [...this.lagRange]
+      const useBoxes = this.useLagCheckboxes
+      const selectedLags = new Set(this.lagSelectedSet)
+      const selectedExperts = new Set(this.selectedExperts)
+      const expertMap = this.edgeExpertMap
+      const confMap = this.edgeConfidenceMap
+      const confRange = [...this.confidenceRange]
+      if (mode === 'lag') {
+        if (useBoxes) {
+          return (edge) => selectedLags.has(edge.lag)
+        }
+        return (edge) => edge.lag >= range[0] && edge.lag <= range[1]
+      }
+      if (mode === 'expert') {
+        return (edge) => {
+          const id = edge.id || `${edge.from}_${edge.to}_${edge.lag}`
+          const experts = expertMap[id] || []
+          return experts.some(ex => selectedExperts.has(ex))
+        }
+      }
+      if (mode === 'confidence') {
+        return (edge) => {
+          const id = edge.id || `${edge.from}_${edge.to}_${edge.lag}`
+          const c = confMap[id]
+          if (typeof c !== 'number') return true
+          return c >= confRange[0] && c <= confRange[1]
+        }
+      }
+      return () => true
+    },
+
     applyLagFilter() {
-      if (this.edgesView) this.edgesView.refresh()
+      if (!this.edgesDS) return
+      const newFilter = this.getEdgeFilter()
+      if (this.edgesView && typeof this.edgesView.setOptions === 'function') {
+        this.edgesView.setOptions({ filter: newFilter })
+        this.edgesView.refresh()
+      } else {
+        // Fallback: recreate DataView with the new filter
+        this.edgesView = markRaw(new DataView(this.edgesDS, { filter: newFilter }))
+        if (this.network) {
+          this.network.setData({ nodes: this.nodesDS, edges: this.edgesView })
+        }
+      }
     },
 
     simulate() {
@@ -696,7 +832,157 @@ export default {
       apiClient.post('/plotly', { len: Math.floor(this.simLength) })
         .then(res => {
           const data = res.data
-          Plotly.newPlot(this.$refs.plotContainer, data.data, data.layout, { responsive: true })
+          
+          // Modern 2025 color palette (soft pastels)
+          const traceColors = [
+            '#0EA5E9', // Sky blue
+            '#10B981', // Emerald
+            '#8B5CF6', // Violet
+            '#F59E0B', // Amber
+            '#EF4444', // Rose
+            '#06B6D4', // Cyan
+            '#14B8A6', // Teal
+            '#A855F7', // Purple
+            '#F97316', // Orange
+            '#EC4899'  // Pink
+          ]
+          
+          // Override trace styles with modern 2025 aesthetic
+          const customData = data.data.map((trace, index) => ({
+            ...trace,
+            line: {
+              color: traceColors[index % traceColors.length],
+              width: 2.5,
+              shape: 'spline', // Smooth bezier curves
+              smoothing: 1.3
+            },
+            mode: 'lines',
+            hoverinfo: 'x+y+name',
+            hovertemplate: '<b>%{fullData.name}</b><br>' +
+                          'Time: %{x}<br>' +
+                          'Value: %{y:.3f}<extra></extra>'
+          }))
+          
+          // Override layout with 2025 modern theme
+          const customLayout = {
+            ...data.layout,
+            // Typography - Inter font family
+            font: {
+              family: 'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif',
+              size: 12,
+              color: '#1F2937'
+            },
+            // Background colors - soft whites
+            plot_bgcolor: '#FFFFFF',
+            paper_bgcolor: '#F9FAFB',
+            // Grid and axes - subtle and modern
+            xaxis: {
+              ...data.layout.xaxis,
+              gridcolor: '#E5E7EB',
+              gridwidth: 1,
+              zeroline: false,
+              linecolor: '#D1D5DB',
+              linewidth: 1,
+              title: {
+                ...data.layout.xaxis?.title,
+                font: {
+                  family: 'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif',
+                  size: 13,
+                  color: '#4B5563'
+                }
+              }
+            },
+            // Update all yaxes with modern styling
+            ...Object.keys(data.layout).filter(key => key.startsWith('yaxis')).reduce((acc, key) => {
+              acc[key] = {
+                ...data.layout[key],
+                gridcolor: '#E5E7EB',
+                gridwidth: 1,
+                zeroline: false,
+                linecolor: '#D1D5DB',
+                linewidth: 1,
+                title: {
+                  ...data.layout[key]?.title,
+                  font: {
+                    family: 'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif',
+                    size: 13,
+                    color: '#4B5563'
+                  }
+                }
+              }
+              return acc
+            }, {}),
+            // Margins - clean spacing (reduced bottom to minimize padding)
+            margin: {
+              l: 60,
+              r: 20,
+              t: 20,
+              b: 30,
+              pad: 4
+            },
+            // Hover - modern tooltip
+            hovermode: 'x unified',
+            hoverlabel: {
+              bgcolor: 'rgba(255, 255, 255, 0.95)',
+              bordercolor: '#E5E7EB',
+              borderwidth: 1,
+              font: {
+                family: 'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif',
+                size: 12,
+                color: '#1F2937'
+              },
+              namelength: -1
+            },
+            // Legend - modern styling
+            legend: {
+              bgcolor: 'rgba(255, 255, 255, 0.8)',
+              bordercolor: '#E5E7EB',
+              borderwidth: 1,
+              font: {
+                family: 'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif',
+                size: 11,
+                color: '#4B5563'
+              },
+              x: 1.02,
+              y: 1,
+              xanchor: 'left',
+              yanchor: 'top',
+              itemclick: 'toggleothers',
+              itemdoubleclick: false
+            },
+            // Remove default annotations/titles if they exist
+            title: {
+              ...(data.layout.title || {}),
+              font: {
+                family: 'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif',
+                size: 16,
+                color: '#1F2937'
+              }
+            },
+            // Autosize
+            autosize: true
+          }
+          
+          // Render with custom styling
+          Plotly.newPlot(
+            this.$refs.plotContainer, 
+            customData, 
+            customLayout, 
+            {
+              responsive: true,
+              displayModeBar: true,
+              modeBarButtonsToRemove: ['pan2d', 'lasso2d'],
+              displaylogo: false,
+              toImageButtonOptions: {
+                format: 'png',
+                filename: 'simulation',
+                height: 600,
+                width: 1200,
+                scale: 2
+              }
+            }
+          )
+          
           this.$message.success('Simulation completed successfully')
         })
         .catch(() => {
@@ -1024,9 +1310,10 @@ export default {
   display: flex; 
   justify-content: space-between;
   align-items: center; 
-  padding: 20px 28px;
+  padding: 16px 24px;
+  min-height: 56px;
   border-bottom: none;
-  background: linear-gradient(135deg, #14B8A6 0%, #0D9488 100%);
+  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%);
   flex-shrink: 0;
   position: relative;
   overflow: hidden;
@@ -1038,7 +1325,7 @@ export default {
   bottom: 0;
   left: 0;
   right: 0;
-  height: 3px;
+  height: 2px;
   background: linear-gradient(90deg, 
     rgba(255, 255, 255, 0) 0%,
     rgba(255, 255, 255, 0.4) 50%,
@@ -1116,6 +1403,31 @@ export default {
   flex-shrink: 0;
 }
 
+/* Filters Header - Subtle, Less Important */
+.filters-header {
+  padding: 16px 24px;
+  min-height: 56px;
+  border-bottom: 1px solid #E5E7EB;
+  background: transparent;
+}
+
+.filters-title {
+  display: flex; 
+  align-items: center; 
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #6B7280;
+  margin: 0;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.filters-title .el-icon {
+  font-size: 18px;
+  color: #9CA3AF;
+}
+
 .section-header-compact {
   padding: 16px 20px;
   border-bottom: none;
@@ -1151,6 +1463,13 @@ export default {
 
 .filters-content {
   padding: 20px;
+}
+
+/* Single column checkbox groups */
+.single-col :deep(.el-checkbox-group) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .filter-mode-buttons {
@@ -1230,6 +1549,7 @@ export default {
 
 .panel-header {
   padding: 16px 24px;
+  min-height: 56px;
   border-bottom: none;
   background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%);
   display: flex;
@@ -1280,14 +1600,13 @@ export default {
 .panel-body {
   flex: 1;
   padding: 16px;
-  overflow-y: auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.selected-info {
-  margin-bottom: 16px;
-  display: flex;
-  justify-content: center;
-}
+/* .selected-info removed */
 
 .empty-state-panel {
   display: flex;
@@ -1298,10 +1617,14 @@ export default {
 
 .plot-container-panel {
   width: 100%;
+  height: 100%;
   min-height: 300px;
+  max-height: 100%;
   background: #fafbfc;
   border-radius: 8px;
   border: 1px solid #e2e8f0;
+  overflow: hidden;
+  position: relative;
 }
 
 /* Stats Grid Compact */
@@ -1651,6 +1974,9 @@ export default {
 /* Select Dropdowns */
 :deep(.el-select .el-input__wrapper) {
   border-radius: 10px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif !important;
+  font-size: 14px !important;
+  letter-spacing: -0.1px;
 }
 
 :deep(.el-select-dropdown) {
@@ -1659,6 +1985,7 @@ export default {
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08),
               0 2px 8px rgba(0, 0, 0, 0.04);
   padding: 6px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif !important;
 }
 
 :deep(.el-select-dropdown__item) {
@@ -1668,6 +1995,8 @@ export default {
   border-radius: 8px;
   margin-bottom: 2px;
   transition: all 0.2s ease;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif !important;
+  letter-spacing: -0.1px;
 }
 
 :deep(.el-select-dropdown__item:hover) {
@@ -1680,6 +2009,38 @@ export default {
   background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%);
   color: #0EA5E9;
   font-weight: 600;
+}
+
+/* Dropdown Menu (User Menu) */
+:deep(.el-dropdown-menu) {
+  border-radius: 12px;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08),
+              0 2px 8px rgba(0, 0, 0, 0.04);
+  padding: 6px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif !important;
+}
+
+:deep(.el-dropdown-menu__item) {
+  font-size: 14px;
+  padding: 10px 14px;
+  color: #4B5563;
+  border-radius: 8px;
+  margin-bottom: 2px;
+  transition: all 0.2s ease;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif !important;
+  letter-spacing: -0.1px;
+}
+
+:deep(.el-dropdown-menu__item:hover) {
+  background: linear-gradient(135deg, #F3F4F6 0%, #F9FAFB 100%);
+  color: #0EA5E9;
+  transform: translateX(2px);
+}
+
+:deep(.el-dropdown-menu__item--divided) {
+  border-top: 1px solid #E5E7EB;
+  margin-top: 6px;
 }
 
 /* Radio Buttons - Modern 2025 */

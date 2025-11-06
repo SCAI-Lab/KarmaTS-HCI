@@ -245,6 +245,12 @@ export default {
 
   data() {
     return {
+      // Icons
+      Plus,
+      Close,
+      Minus,
+      Right,
+      
       // Edge data
       lag: 0,
       input_len: 1,

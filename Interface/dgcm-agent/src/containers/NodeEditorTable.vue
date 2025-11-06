@@ -160,6 +160,11 @@ export default {
 
   data() {
     return {
+      // Icons
+      Plus,
+      Close,
+      Check,
+      
       // Node data
       nodeName: '',
       nodeType: 'continuous',
