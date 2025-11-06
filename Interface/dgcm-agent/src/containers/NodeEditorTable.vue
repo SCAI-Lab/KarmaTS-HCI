@@ -20,7 +20,6 @@
             v-if="config.key === 'nodeName'"
             v-model="nodeName"
             size="small"
-            :disabled="currentEditType==='edit'"
             placeholder="Enter name"/>
           
           <!-- Node Type -->
