@@ -216,6 +216,20 @@
 
               <div class="panel-body">
                 <div ref="plotContainer" class="plot-container-panel"></div>
+                <div v-if="simulationCompleted" style="margin-top: 8px;">
+                  <el-card shadow="never" body-style="padding: 4px 6px;">
+                    <div style="display:flex; align-items:center; gap: 4px; flex-wrap: nowrap;">
+                      <el-text size="small" class="action-label" style="color:#374151;">Causal discovery:</el-text>
+                      <el-select v-model="selectedAlgorithm" placeholder="Select algorithm" size="small" style="width: 90px;">
+                        <el-option v-for="algo in availableAlgorithms" :key="algo" :label="algo" :value="algo" />
+                      </el-select>
+                      <el-text size="small" type="info">Min confidence</el-text>
+                      <el-input-number v-model="minDiscoveryConfidence" :min="0" :max="1" :step="0.01" :precision="2" size="small" controls-position="right" style="width: 90px;" />
+                      <el-button type="primary" size="small" :loading="isDiscoveryRunning" @click="runCausalDiscovery" :icon="VideoPlay">Run</el-button>
+                      <el-button v-if="showResultsAvailable" size="small" @click="goToResults" :icon="Rank">Show results</el-button>
+                    </div>
+                  </el-card>
+                </div>
               </div>
             </div>
 
@@ -229,11 +243,53 @@
               </div>
               
               <div class="panel-body">
-                <AlgorithmComparison 
-                  :expert-edges="edgesDS ? edgesDS.get() : []"
-                  @accept-edge="handleAcceptEdge"
-                  @update-edge-lag="handleUpdateEdgeLag"
-                />
+                <div v-if="Object.keys(discoveryResultsByAlgorithm).length > 0">
+                  <el-collapse v-model="activeAlgoAccordion" accordion>
+                    <el-collapse-item 
+                      v-for="(results, algo) in discoveryResultsByAlgorithm" 
+                      :key="algo" 
+                      :name="algo"
+                      :title="algo">
+                      <el-table 
+                        :data="getDiscoveryRows(results)" 
+                        size="small" 
+                        border 
+                        :stripe="true"
+                        :fit="true"
+                        style="width: 100%">
+                        <el-table-column prop="from" label="from" align="center" header-align="center" />
+                        <el-table-column prop="to" label="to" align="center" header-align="center" />
+                        <el-table-column prop="lag" label="lag" align="center" header-align="center" />
+                        <el-table-column label="confidence" align="center" header-align="center">
+                          <template #default="scope">
+                            {{ (scope.row.confidence * 100).toFixed(0) }}%
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="action" align="center" header-align="center">
+                          <template #default="scope">
+                            <el-button 
+                              v-if="!isEdgeIntegrated(scope.row, algo)" 
+                              size="small" 
+                              type="primary" 
+                              @click="integrateDiscoveredEdge(scope.row, algo)">
+                              Integrate
+                            </el-button>
+                            <el-button 
+                              v-else 
+                              size="small" 
+                              type="danger" 
+                              @click="removeIntegratedEdge(scope.row, algo)">
+                              Remove
+                            </el-button>
+                          </template>
+                        </el-table-column>
+                      </el-table>
+                    </el-collapse-item>
+                  </el-collapse>
+                </div>
+                <div v-else class="empty-state-panel">
+                  <el-empty description="Run a discovery and click Show results" :image-size="60" />
+                </div>
               </div>
             </div>
 
@@ -347,7 +403,8 @@ import Plotly from 'plotly.js/dist/plotly'
 import apiClient from '@/axiosConfig.js'
 import NodeEditorTable from '@/containers/NodeEditorTable.vue'
 import EdgeEditorTable from '@/containers/EdgeEditorTable.vue'
-import AlgorithmComparison from '@/containers/AlgorithmComparison.vue'
+// AlgorithmComparison removed from this panel's layout
+import { getDiscoveryResults, runDiscoveryAlgorithm, mockDiscoveryResults } from '@/mocks/discoveryResults.js'
 import { 
   Expand, 
   Fold, 
@@ -372,8 +429,7 @@ export default {
   name: 'App',
   components: {
     NodeEditorTable,
-    EdgeEditorTable,
-    AlgorithmComparison
+    EdgeEditorTable
   },
   data() {
     return {
@@ -437,6 +493,19 @@ export default {
 
       // simulate
       simLength: 100,
+      simulationCompleted: false,
+
+      // discovery toolbar
+      availableAlgorithms: Object.keys(mockDiscoveryResults || {}),
+      selectedAlgorithm: '',
+      isDiscoveryRunning: false,
+      minDiscoveryConfidence: 0.5,
+      // discovery results state
+      lastDiscoveryResults: null,
+      showResultsAvailable: false,
+      integratedEdgeIds: new Set(), // Track integrated edges for reactivity
+      discoveryResultsByAlgorithm: {}, // algo -> results
+      activeAlgoAccordion: '',
     }
   },
   computed: {
@@ -445,9 +514,18 @@ export default {
     },
     useLagCheckboxes() {
       return this.uniqueLags.length > 0 && this.uniqueLags.length <= 6
+    },
+    discoveryTableRows() { // legacy, not used now
+      if (!this.lastDiscoveryResults || !Array.isArray(this.lastDiscoveryResults.edges)) return []
+      return this.lastDiscoveryResults.edges
+        .filter(e => typeof e.confidence !== 'number' || e.confidence >= this.minDiscoveryConfidence)
     }
   },
   methods: {
+    getDiscoveryRows(results) {
+      if (!results || !Array.isArray(results.edges)) return []
+      return results.edges.filter(e => typeof e.confidence !== 'number' || e.confidence >= this.minDiscoveryConfidence)
+    },
     toggleSidebar() {
       this.sidebarCollapsed = !this.sidebarCollapsed
     },
@@ -984,10 +1062,179 @@ export default {
           )
           
           this.$message.success('Simulation completed successfully')
+          this.simulationCompleted = true
         })
         .catch(() => {
           this.alertTodo('Simulation failed or backend not running')
         })
+    },
+
+    buildAlgorithmEdgeId(edge, algo) {
+      const algorithm = algo || (this.lastDiscoveryResults && this.lastDiscoveryResults.algorithm) || this.selectedAlgorithm || 'Algorithm'
+      return `${edge.from}-${edge.to}-${edge.lag}-${algorithm}`
+    },
+
+    async runCausalDiscovery() {
+      if (!this.selectedGraph) {
+        this.$message.warning('Load a graph first')
+        return
+      }
+      if (!this.selectedAlgorithm) {
+        this.$message.warning('Please select an algorithm')
+        return
+      }
+      this.isDiscoveryRunning = true
+      try {
+        await runDiscoveryAlgorithm(this.selectedAlgorithm)
+        const results = await getDiscoveryResults(this.selectedAlgorithm)
+        if (!results || !Array.isArray(results.edges)) {
+          this.$message.error('No results found for algorithm')
+          this.isDiscoveryRunning = false
+          return
+        }
+        this.lastDiscoveryResults = results
+        this.showResultsAvailable = true
+        // Initialize tracking: check which edges are already integrated
+        if (this.edgesDS && Array.isArray(results.edges)) {
+          const algo = results.algorithm || this.selectedAlgorithm || 'Algorithm'
+          // Persist results per algorithm for accordion
+          this.$set ? this.$set(this.discoveryResultsByAlgorithm, algo, results) : (this.discoveryResultsByAlgorithm[algo] = results)
+          results.edges.forEach(e => {
+            const id = this.buildAlgorithmEdgeId(e, algo)
+            if (this.edgesDS.get(id)) {
+              this.integratedEdgeIds.add(id)
+            }
+          })
+        }
+        // Auto-expand if only one algorithm exists so far
+        const algos = Object.keys(this.discoveryResultsByAlgorithm)
+        if (algos.length === 1) this.activeAlgoAccordion = algos[0]
+        this.$message.success(`Discovery completed: ${results.edges.length} suggestions from ${this.selectedAlgorithm}`)
+      } catch (e) {
+        console.error(e)
+        this.$message.error('Failed to run discovery')
+      } finally {
+        this.isDiscoveryRunning = false
+      }
+    },
+
+    goToResults() {
+      this.activePanel = 'comparison'
+      // If only one algorithm, expand it
+      const algos = Object.keys(this.discoveryResultsByAlgorithm)
+      if (algos.length === 1) this.activeAlgoAccordion = algos[0]
+    },
+
+    integrateDiscoveredEdge(edge, algoParam) {
+      if (!this.edgesDS || !edge) {
+        this.$message.warning('Load a graph first')
+        return
+      }
+      const algo = algoParam || (this.lastDiscoveryResults && this.lastDiscoveryResults.algorithm) || this.selectedAlgorithm || 'Algorithm'
+      if (!this.expertOptions.includes(algo)) this.expertOptions.push(algo)
+      if (!this.selectedExperts.includes(algo)) this.selectedExperts.push(algo)
+      const id = this.buildAlgorithmEdgeId(edge, algo)
+      this.edgesDS.add({
+        id,
+        from: edge.from,
+        to: edge.to,
+        lag: edge.lag,
+        arrows: 'to',
+        weight: edge.weight,
+        confidence: edge.confidence
+      })
+      this.edgeExpertMap[id] = [ ...(this.edgeExpertMap[id] || []), algo ]
+      if (typeof edge.confidence === 'number') this.edgeConfidenceMap[id] = edge.confidence
+      // Ensure lag filters include this lag
+      if (!this.lags.includes(edge.lag)) {
+        this.lags.push(edge.lag)
+        this.lags = this.lags.sort((a,b)=>a-b)
+        this.lagSelectedSet = Array.from(new Set([ ...this.lagSelectedSet, edge.lag ])).sort((a,b)=>a-b)
+        this.minLag = Math.min(...this.lags)
+        this.maxLag = Math.max(...this.lags)
+        if (!this.useLagCheckboxes) {
+          this.lagRange = [this.minLag, this.maxLag]
+        }
+      }
+      this.integratedEdgeIds.add(id) // Track as integrated
+      this.hasUnsavedChanges = true
+      // Refresh view so the edge appears immediately
+      if (this.edgesView && typeof this.edgesView.refresh === 'function') {
+        this.edgesView.refresh()
+      }
+      this.applyLagFilter()
+      if (this.network) {
+        this.network.setData({ nodes: this.nodesDS, edges: this.edgesView })
+      }
+      this.$message.success(`Integrated ${edge.from} → ${edge.to} (lag ${edge.lag}) from ${algo}`)
+    },
+
+    removeIntegratedEdge(edge, algoParam) {
+      if (!this.edgesDS || !edge) return
+      const algo = algoParam || (this.lastDiscoveryResults && this.lastDiscoveryResults.algorithm) || this.selectedAlgorithm || 'Algorithm'
+      const id = this.buildAlgorithmEdgeId(edge, algo)
+      try {
+        this.edgesDS.remove(id)
+        this.integratedEdgeIds.delete(id) // Remove from tracking
+        delete this.edgeExpertMap[id]
+        delete this.edgeConfidenceMap[id]
+        this.hasUnsavedChanges = true
+        if (this.edgesView && typeof this.edgesView.refresh === 'function') {
+          this.edgesView.refresh()
+        }
+        this.applyLagFilter()
+        if (this.network) {
+          this.network.setData({ nodes: this.nodesDS, edges: this.edgesView })
+        }
+        this.$message.success(`Removed ${edge.from} → ${edge.to} (lag ${edge.lag}) from view`)
+      } catch (e) {
+        this.integratedEdgeIds.delete(id) // Clean up tracking even if removal fails
+        this.$message.warning('Edge was not integrated')
+      }
+    },
+
+    isEdgeIntegrated(edge, algoParam) {
+      if (!edge) return false
+      const algo = algoParam || (this.lastDiscoveryResults && this.lastDiscoveryResults.algorithm) || this.selectedAlgorithm || 'Algorithm'
+      const id = this.buildAlgorithmEdgeId(edge, algo)
+      return this.integratedEdgeIds.has(id)
+    },
+
+    addDiscoveredEdgesToGraph(results) {
+      if (!this.edgesDS) {
+        this.$message.warning('Load a graph first')
+        return
+      }
+      const algo = results.algorithm || this.selectedAlgorithm
+      // ensure expert option exists and is selected
+      if (!this.expertOptions.includes(algo)) {
+        this.expertOptions.push(algo)
+      }
+      if (!this.selectedExperts.includes(algo)) {
+        this.selectedExperts.push(algo)
+      }
+      const toAdd = []
+      results.edges.forEach(e => {
+        if (typeof e.confidence === 'number' && e.confidence < this.minDiscoveryConfidence) return
+        const id = `${e.from}-${e.to}-${e.lag}-${algo}`
+        toAdd.push({
+          id,
+          from: e.from,
+          to: e.to,
+          lag: e.lag,
+          arrows: 'to',
+          weight: e.weight,
+          confidence: e.confidence
+        })
+        // tag edge with algorithm as expert
+        this.edgeExpertMap[id] = [ ...(this.edgeExpertMap[id] || []), algo ]
+        this.edgeConfidenceMap[id] = typeof e.confidence === 'number' ? e.confidence : this.edgeConfidenceMap[id]
+      })
+      if (toAdd.length > 0) {
+        this.edgesDS.add(toAdd)
+        this.hasUnsavedChanges = true
+        this.applyLagFilter()
+      }
     },
 
     // Algorithm Comparison handlers
