@@ -1,5 +1,11 @@
 <template>
   <div class="node-editor-table">
+    <!-- Title -->
+    <div class="editor-title">
+      <span class="title-label">Node Information</span>
+      <span v-if="nodeName" class="title-value">: {{ nodeName }}</span>
+    </div>
+    
     <!-- Key-Value Table -->
     <div class="config-table">
       <div class="table-header">
@@ -32,13 +38,31 @@
             <el-radio label="binary"/>
           </el-radio-group>
 
-          <!-- Range (Continuous) -->
-          <div v-if="config.key === 'range'" class="inline-inputs">
-            <el-input-number v-model="valRange[0]" :max="valRange[1]" size="small" :controls="false" style="width: 70px;"/>
-            <span>to</span>
-            <el-input-number v-model="valRange[1]" :min="valRange[0]" size="small" :controls="false" style="width: 70px;"/>
-            <span class="muted">Offset:</span>
-            <el-input-number v-model="valOffset" size="small" :controls="false" style="width: 70px;"/>
+          <!-- Distribution (Continuous) -->
+          <div v-if="config.key === 'distribution'" class="distribution-config">
+            <div class="inline-inputs" style="margin-bottom: 8px;">
+              <span style="font-weight: 500; margin-right: 8px;">Type:</span>
+              <el-select v-model="distributionType" size="small" style="width: 120px;">
+                <el-option label="Normal" value="normal"/>
+                <el-option label="Uniform" value="uniform"/>
+              </el-select>
+            </div>
+            
+            <!-- Normal Distribution Parameters -->
+            <div v-if="distributionType === 'normal'" class="inline-inputs">
+              <span class="param-label">Mean (μ):</span>
+              <el-input-number v-model="distMean" size="small" :controls="false" style="width: 80px;"/>
+              <span class="param-label">Std Dev (σ):</span>
+              <el-input-number v-model="distStdDev" :min="0" size="small" :controls="false" style="width: 80px;"/>
+            </div>
+            
+            <!-- Uniform Distribution Parameters -->
+            <div v-if="distributionType === 'uniform'" class="inline-inputs">
+              <span class="param-label">Min:</span>
+              <el-input-number v-model="distMin" :max="distMax" size="small" :controls="false" style="width: 80px;"/>
+              <span class="param-label">Max:</span>
+              <el-input-number v-model="distMax" :min="distMin" size="small" :controls="false" style="width: 80px;"/>
+            </div>
           </div>
 
           <!-- Categorical Values -->
@@ -85,44 +109,34 @@
             v-if="config.removable"
             @click="removeConfig(config.key)" 
             size="small" 
-            :icon="Close" 
-            text
+            :icon="Delete" 
+            circle
             type="danger"/>
         </div>
       </div>
 
       <!-- Add New Config Row -->
-      <div v-if="!addingConfig" class="table-row add-row">
-        <div class="col-full" @click="addingConfig = true">
-          <el-button size="small" :icon="Plus" text type="primary">
-            Add Configuration
-          </el-button>
-        </div>
-      </div>
-
-      <!-- Config Selector -->
-      <div v-if="addingConfig" class="table-row selector-row">
+      <div class="table-row add-row">
         <div class="col-key">
           <el-select 
             v-model="selectedConfigKey" 
-            placeholder="Select configuration"
+            placeholder="Add Configuration"
             size="small"
             style="width: 100%;"
-            @change="confirmAddConfig">
+            @change="confirmAddConfig"
+            clearable>
             <el-option
               v-for="option in availableConfigs"
               :key="option.key"
               :label="option.label"
               :value="option.key">
-              <span style="font-weight: 600;">{{ option.label }}</span>
-              <span style="font-size: 12px; color: #9BA6B0; margin-left: 8px;">{{ option.description }}</span>
+              <span style="font-weight: 600; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; color: #FFFFFF;">{{ option.label }}</span>
+              <span style="font-size: 12px; color: rgba(255, 255, 255, 0.8); margin-left: 8px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;">{{ option.description }}</span>
             </el-option>
           </el-select>
         </div>
         <div class="col-value"></div>
-        <div class="col-actions">
-          <el-button @click="cancelAddConfig" size="small" :icon="Close" text/>
-        </div>
+        <div class="col-actions"></div>
       </div>
     </div>
 
@@ -146,7 +160,7 @@
 
 <script>
 /* eslint-disable no-unused-vars */
-import { Plus, Close, Check } from '@element-plus/icons-vue'
+import { Plus, Close, Check, Delete } from '@element-plus/icons-vue'
 /* eslint-enable no-unused-vars */
 import { ElMessage } from 'element-plus'
 
@@ -164,17 +178,22 @@ export default {
       Plus,
       Close,
       Check,
+      Delete,
       
       // Node data
       nodeName: '',
       nodeType: 'continuous',
-      valRange: [0, 1],
-      valOffset: 0,
       valChips: [],
       memo: '',
       
+      // Distribution parameters
+      distributionType: 'normal',
+      distMean: 0,
+      distStdDev: 1,
+      distMin: 0,
+      distMax: 1,
+      
       // UI state
-      addingConfig: false,
       selectedConfigKey: null,
       showCategoryInput: false,
       newItemInputValue: '',
@@ -192,7 +211,7 @@ export default {
       allConfigs: [
         { key: 'nodeName', label: 'Node Name', description: 'Unique identifier', removable: false },
         { key: 'nodeType', label: 'Type', description: 'continuous / categorical / binary', removable: false },
-        { key: 'range', label: 'Value Range', description: 'Min, max, and offset for continuous', removable: true, requiresType: 'continuous' },
+        { key: 'distribution', label: 'Distribution', description: 'Statistical distribution parameters', removable: true, requiresType: 'continuous' },
         { key: 'categories', label: 'Categories', description: 'Possible values for categorical', removable: true, requiresType: 'categorical' },
         { key: 'memo', label: 'Memo', description: 'Additional notes', removable: true }
       ]
@@ -224,16 +243,16 @@ export default {
   watch: {
     nodeType(newType) {
       // Auto-add type-specific configs
-      if (newType === 'continuous' && !this.activeConfigKeys.includes('range')) {
-        this.activeConfigKeys.push('range')
+      if (newType === 'continuous' && !this.activeConfigKeys.includes('distribution')) {
+        this.activeConfigKeys.push('distribution')
       } else if (newType === 'categorical' && !this.activeConfigKeys.includes('categories')) {
         this.activeConfigKeys.push('categories')
       }
 
       // Remove incompatible configs
       if (newType !== 'continuous') {
-        const rangeIndex = this.activeConfigKeys.indexOf('range')
-        if (rangeIndex > -1) this.activeConfigKeys.splice(rangeIndex, 1)
+        const distIndex = this.activeConfigKeys.indexOf('distribution')
+        if (distIndex > -1) this.activeConfigKeys.splice(distIndex, 1)
       }
       if (newType !== 'categorical') {
         const catIndex = this.activeConfigKeys.indexOf('categories')
@@ -251,8 +270,11 @@ export default {
       const defaults = {
         nodeName: '',
         nodeType: 'continuous',
-        valRange: [0, 1],
-        valOffset: 0,
+        distributionType: 'normal',
+        distMean: 0,
+        distStdDev: 1,
+        distMin: 0,
+        distMax: 1,
         valChips: [],
         memo: ''
       }
@@ -260,16 +282,33 @@ export default {
       if (this.dbNode && Object.keys(this.dbNode).length > 0) {
         this.nodeName = this.dbNode.id || defaults.nodeName
         this.nodeType = this.dbNode.type || defaults.nodeType
-        this.valRange = this.dbNode.range || defaults.valRange
-        this.valOffset = this.dbNode.offset || defaults.valOffset
-        this.valChips = this.dbNode.val_encode ? Object.keys(this.dbNode.val_encode) : defaults.valChips
         this.memo = this.dbNode.memo || defaults.memo
+        
+        // Load distribution data (new format)
+        if (this.dbNode.distribution) {
+          this.distributionType = this.dbNode.distribution.type || defaults.distributionType
+          if (this.distributionType === 'normal') {
+            this.distMean = this.dbNode.distribution.mean ?? defaults.distMean
+            this.distStdDev = this.dbNode.distribution.std_dev ?? defaults.distStdDev
+          } else if (this.distributionType === 'uniform') {
+            this.distMin = this.dbNode.distribution.min ?? defaults.distMin
+            this.distMax = this.dbNode.distribution.max ?? defaults.distMax
+          }
+        } 
+        // Legacy: convert old range/offset format to uniform distribution
+        else if (this.dbNode.range) {
+          this.distributionType = 'uniform'
+          this.distMin = this.dbNode.range[0] + (this.dbNode.offset || 0)
+          this.distMax = this.dbNode.range[1] + (this.dbNode.offset || 0)
+        }
+        
+        this.valChips = this.dbNode.val_encode ? Object.keys(this.dbNode.val_encode) : defaults.valChips
 
         // Set active configs based on node data
         this.activeConfigKeys = ['nodeName', 'nodeType']
         
         if (this.nodeType === 'continuous') {
-          this.activeConfigKeys.push('range')
+          this.activeConfigKeys.push('distribution')
         } else if (this.nodeType === 'categorical' && this.valChips.length > 0) {
           this.activeConfigKeys.push('categories')
         }
@@ -285,24 +324,44 @@ export default {
       const defaults = {
         nodeName: '',
         nodeType: 'continuous',
-        valRange: [0, 1],
-        valOffset: 0,
+        distributionType: 'normal',
+        distMean: 0,
+        distStdDev: 1,
+        distMin: 0,
+        distMax: 1,
         valChips: [],
         memo: ''
       }
 
       this.nodeName = nodeData.id || defaults.nodeName
       this.nodeType = nodeData.type || defaults.nodeType
-      this.valRange = nodeData.range || defaults.valRange
-      this.valOffset = nodeData.offset || defaults.valOffset
-      this.valChips = nodeData.val_encode ? Object.keys(nodeData.val_encode) : defaults.valChips
       this.memo = nodeData.memo || defaults.memo
+      
+      // Load distribution data (new format)
+      if (nodeData.distribution) {
+        this.distributionType = nodeData.distribution.type || defaults.distributionType
+        if (this.distributionType === 'normal') {
+          this.distMean = nodeData.distribution.mean ?? defaults.distMean
+          this.distStdDev = nodeData.distribution.std_dev ?? defaults.distStdDev
+        } else if (this.distributionType === 'uniform') {
+          this.distMin = nodeData.distribution.min ?? defaults.distMin
+          this.distMax = nodeData.distribution.max ?? defaults.distMax
+        }
+      } 
+      // Legacy: convert old range/offset format to uniform distribution
+      else if (nodeData.range) {
+        this.distributionType = 'uniform'
+        this.distMin = nodeData.range[0] + (nodeData.offset || 0)
+        this.distMax = nodeData.range[1] + (nodeData.offset || 0)
+      }
+      
+      this.valChips = nodeData.val_encode ? Object.keys(nodeData.val_encode) : defaults.valChips
 
       // Set active configs based on node data
       this.activeConfigKeys = ['nodeName', 'nodeType']
       
       if (this.nodeType === 'continuous') {
-        this.activeConfigKeys.push('range')
+        this.activeConfigKeys.push('distribution')
       } else if (this.nodeType === 'categorical' && this.valChips.length > 0) {
         this.activeConfigKeys.push('categories')
       }
@@ -319,14 +378,8 @@ export default {
     confirmAddConfig() {
       if (this.selectedConfigKey) {
         this.activeConfigKeys.push(this.selectedConfigKey)
-        this.addingConfig = false
         this.selectedConfigKey = null
       }
-    },
-
-    cancelAddConfig() {
-      this.addingConfig = false
-      this.selectedConfigKey = null
     },
 
     removeConfig(key) {
@@ -366,8 +419,17 @@ export default {
       }
 
       if (this.nodeType === 'continuous') {
-        attr.range = this.valRange
-        attr.offset = this.valOffset
+        attr.distribution = {
+          type: this.distributionType
+        }
+        
+        if (this.distributionType === 'normal') {
+          attr.distribution.mean = this.distMean
+          attr.distribution.std_dev = this.distStdDev
+        } else if (this.distributionType === 'uniform') {
+          attr.distribution.min = this.distMin
+          attr.distribution.max = this.distMax
+        }
       }
       if (this.nodeType === 'categorical') {
         const encode = {}
@@ -400,17 +462,37 @@ export default {
   border-radius: 8px;
 }
 
+/* Title */
+.editor-title {
+  margin-bottom: 16px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #2D3748;
+}
+
+.title-label {
+  color: #4A5966;
+}
+
+.title-value {
+  color: #0B6FB3;
+  font-weight: 700;
+}
+
 /* Table Structure */
 .config-table {
   border: 1px solid #E4E9ED;
   border-radius: 6px;
   overflow: hidden;
   margin-bottom: 12px;
+  max-width: 800px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .table-header {
   display: grid;
-  grid-template-columns: 200px 1fr 40px;
+  grid-template-columns: 200px 1fr 50px;
   background: linear-gradient(135deg, #F8FAFB 0%, #F1F4F7 100%);
   border-bottom: 2px solid #0066B3;
   padding: 8px 12px;
@@ -423,7 +505,7 @@ export default {
 
 .table-row {
   display: grid;
-  grid-template-columns: 200px 1fr 40px;
+  grid-template-columns: 200px 1fr 50px;
   padding: 10px 12px;
   border-bottom: 1px solid #E4E9ED;
   align-items: center;
@@ -479,9 +561,55 @@ export default {
   background: #F8FAFB;
 }
 
-.selector-row {
-  background: #FFFBF0;
-  border: 2px solid #FFB627;
+/* Select dropdown font consistency */
+.add-row :deep(.el-select) {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+}
+
+.add-row :deep(.el-select .el-input__inner) {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+  background-color: #F97316;
+  color: #FFFFFF;
+  border-color: #F97316;
+}
+
+.add-row :deep(.el-select .el-input__inner::placeholder) {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.add-row :deep(.el-select .el-input__suffix .el-input__suffix-inner .el-select__caret) {
+  color: #FFFFFF;
+}
+
+.add-row :deep(.el-select:hover .el-input__inner) {
+  border-color: #FB923C;
+  background-color: #FB923C;
+}
+
+.add-row :deep(.el-select.is-focus .el-input__inner) {
+  border-color: #F97316;
+  background-color: #F97316;
+}
+
+/* Dropdown options styling */
+.add-row :deep(.el-select-dropdown) {
+  background-color: #F97316;
+}
+
+.add-row :deep(.el-select-dropdown .el-select-dropdown__item) {
+  background-color: #F97316;
+  color: #FFFFFF;
+}
+
+.add-row :deep(.el-select-dropdown .el-select-dropdown__item:hover) {
+  background-color: #FB923C;
+  color: #FFFFFF;
+}
+
+.add-row :deep(.el-select-dropdown .el-select-dropdown__item.selected) {
+  background-color: #EA580C;
+  color: #FFFFFF;
 }
 
 /* Inline Inputs */
@@ -503,6 +631,20 @@ export default {
   margin-left: 8px;
 }
 
+/* Distribution Config */
+.distribution-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.param-label {
+  font-size: 13px;
+  color: #4A5568;
+  font-weight: 500;
+  min-width: 85px;
+}
+
 /* Category Values */
 .category-values {
   display: flex;
@@ -515,7 +657,7 @@ export default {
 .action-bar {
   display: flex;
   gap: 8px;
-  justify-content: flex-end;
+  justify-content: center;
   padding-top: 8px;
 }
 
@@ -523,7 +665,7 @@ export default {
 @media (max-width: 1200px) {
   .table-header,
   .table-row {
-    grid-template-columns: 150px 1fr 40px;
+    grid-template-columns: 180px 1fr 50px;
   }
 }
 </style>

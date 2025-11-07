@@ -1,5 +1,11 @@
 <template>
   <div class="edge-editor-table">
+    <!-- Title -->
+    <div class="editor-title">
+      <span class="title-label">Edge Information</span>
+      <span v-if="currentU && currentV" class="title-value">: {{ currentU }} → {{ currentV }}</span>
+    </div>
+    
     <!-- Key-Value Table -->
     <div class="config-table">
       <div class="table-header">
@@ -177,44 +183,34 @@
             v-if="config.removable"
             @click="removeConfig(config.key)" 
             size="small" 
-            :icon="Close" 
-            text
+            :icon="Delete" 
+            circle
             type="danger"/>
         </div>
       </div>
 
       <!-- Add New Config Row -->
-      <div v-if="!addingConfig" class="table-row add-row">
-        <div class="col-full" @click="addingConfig = true">
-          <el-button size="small" :icon="Plus" text type="primary">
-            Add Configuration
-          </el-button>
-        </div>
-      </div>
-
-      <!-- Config Selector -->
-      <div v-if="addingConfig" class="table-row selector-row">
+      <div class="table-row add-row">
         <div class="col-key">
           <el-select 
             v-model="selectedConfigKey" 
-            placeholder="Select configuration"
+            placeholder="Add Configuration"
             size="small"
             style="width: 100%;"
-            @change="confirmAddConfig">
+            @change="confirmAddConfig"
+            clearable>
             <el-option
               v-for="option in availableConfigs"
               :key="option.key"
               :label="option.label"
               :value="option.key">
-              <span style="font-weight: 600;">{{ option.label }}</span>
-              <span style="font-size: 12px; color: #9BA6B0; margin-left: 8px;">{{ option.description }}</span>
+              <span style="font-weight: 600; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; color: #FFFFFF;">{{ option.label }}</span>
+              <span style="font-size: 12px; color: rgba(255, 255, 255, 0.8); margin-left: 8px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;">{{ option.description }}</span>
             </el-option>
           </el-select>
         </div>
         <div class="col-value"></div>
-        <div class="col-actions">
-          <el-button @click="cancelAddConfig" size="small" :icon="Close" text/>
-        </div>
+        <div class="col-actions"></div>
       </div>
     </div>
 
@@ -228,7 +224,7 @@
 
 <script>
 /* eslint-disable no-unused-vars */
-import { Plus, Close, Minus, Right } from '@element-plus/icons-vue'
+import { Plus, Close, Minus, Right, Delete } from '@element-plus/icons-vue'
 /* eslint-enable no-unused-vars */
 
 export default {
@@ -250,6 +246,7 @@ export default {
       Close,
       Minus,
       Right,
+      Delete,
       
       // Edge data
       lag: 0,
@@ -272,7 +269,6 @@ export default {
       internalEditType: 'create',
 
       // UI state
-      addingConfig: false,
       selectedConfigKey: null,
       
       // Default visible configs
@@ -307,6 +303,8 @@ export default {
   },
 
   computed: {
+    currentU() { return this.u || '' },
+    currentV() { return this.v || '' },
     currentUType() { return this.internalUType || this.uType },
     currentVType() { return this.internalVType || this.vType },
     currentDbEdge() { return this.internalDbEdge || this.dbEdge || {} },
@@ -468,14 +466,8 @@ export default {
     confirmAddConfig() {
       if (this.selectedConfigKey) {
         this.activeConfigKeys.push(this.selectedConfigKey)
-        this.addingConfig = false
         this.selectedConfigKey = null
       }
-    },
-
-    cancelAddConfig() {
-      this.addingConfig = false
-      this.selectedConfigKey = null
     },
 
     removeConfig(key) {
@@ -527,6 +519,23 @@ export default {
   border-radius: 8px;
 }
 
+/* Title */
+.editor-title {
+  margin-bottom: 16px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #2D3748;
+}
+
+.title-label {
+  color: #4A5966;
+}
+
+.title-value {
+  color: #0B6FB3;
+  font-weight: 700;
+}
+
 /* Table Structure */
 .config-table {
   border: 1px solid #E4E9ED;
@@ -535,11 +544,14 @@ export default {
   margin-bottom: 12px;
   max-height: 450px;
   overflow-y: auto;
+  max-width: 800px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .table-header {
   display: grid;
-  grid-template-columns: 200px 1fr 40px;
+  grid-template-columns: 200px 1fr 50px;
   background: linear-gradient(135deg, #F8FAFB 0%, #F1F4F7 100%);
   border-bottom: 2px solid #00A19A;
   padding: 8px 12px;
@@ -555,7 +567,7 @@ export default {
 
 .table-row {
   display: grid;
-  grid-template-columns: 200px 1fr 40px;
+  grid-template-columns: 200px 1fr 50px;
   padding: 10px 12px;
   border-bottom: 1px solid #E4E9ED;
   align-items: center;
@@ -611,9 +623,55 @@ export default {
   background: #F8FAFB;
 }
 
-.selector-row {
-  background: #FFFBF0;
-  border: 2px solid #FFB627;
+/* Select dropdown font consistency */
+.add-row :deep(.el-select) {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+}
+
+.add-row :deep(.el-select .el-input__inner) {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+  background-color: #F97316;
+  color: #FFFFFF;
+  border-color: #F97316;
+}
+
+.add-row :deep(.el-select .el-input__inner::placeholder) {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.add-row :deep(.el-select .el-input__suffix .el-input__suffix-inner .el-select__caret) {
+  color: #FFFFFF;
+}
+
+.add-row :deep(.el-select:hover .el-input__inner) {
+  border-color: #FB923C;
+  background-color: #FB923C;
+}
+
+.add-row :deep(.el-select.is-focus .el-input__inner) {
+  border-color: #F97316;
+  background-color: #F97316;
+}
+
+/* Dropdown options styling */
+.add-row :deep(.el-select-dropdown) {
+  background-color: #F97316;
+}
+
+.add-row :deep(.el-select-dropdown .el-select-dropdown__item) {
+  background-color: #F97316;
+  color: #FFFFFF;
+}
+
+.add-row :deep(.el-select-dropdown .el-select-dropdown__item:hover) {
+  background-color: #FB923C;
+  color: #FFFFFF;
+}
+
+.add-row :deep(.el-select-dropdown .el-select-dropdown__item.selected) {
+  background-color: #EA580C;
+  color: #FFFFFF;
 }
 
 /* Inline Inputs */
@@ -680,7 +738,7 @@ export default {
 .action-bar {
   display: flex;
   gap: 8px;
-  justify-content: flex-end;
+  justify-content: center;
   padding-top: 8px;
 }
 
@@ -688,7 +746,7 @@ export default {
 @media (max-width: 1200px) {
   .table-header,
   .table-row {
-    grid-template-columns: 150px 1fr 40px;
+    grid-template-columns: 180px 1fr 50px;
   }
 }
 </style>

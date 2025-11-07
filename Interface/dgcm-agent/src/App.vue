@@ -15,7 +15,7 @@
           <el-button :icon="Document" circle />
         </el-badge>
         <el-dropdown>
-          <el-avatar :size="36" style="background-color: #0EA5E9; cursor: pointer;">
+          <el-avatar :size="36" style="background-color: #F97316; cursor: pointer;">
             <el-icon><User /></el-icon>
           </el-avatar>
           <template #dropdown>
@@ -74,6 +74,15 @@
           >
             <el-icon class="menu-icon"><DataAnalysis /></el-icon>
             <span class="menu-text" v-show="!sidebarCollapsed">Overview</span>
+          </div>
+
+          <div 
+            class="menu-item"
+            :class="{ active: activePanel === 'realdata' }"
+            @click="activePanel = 'realdata'"
+          >
+            <el-icon class="menu-icon"><Connection /></el-icon>
+            <span class="menu-text" v-show="!sidebarCollapsed">Real-world data</span>
           </div>
         </div>
       </div>
@@ -173,9 +182,7 @@
               <div class="panel-header">
                 <h3 class="panel-title">
                   <el-icon><Edit /></el-icon>
-                  <span v-if="selected.type === 'node'">Graph Editor — Node: <strong>{{ selected.id }}</strong></span>
-                  <span v-else-if="selected.type === 'edge'">Graph Editor — Edge: <strong>{{ getEdgeLabel(selected.id) }}</strong></span>
-                  <span v-else>Graph Editor</span>
+                  Graph Editor
                 </h3>
       </div>
 
@@ -346,6 +353,21 @@
                   <el-descriptions-item label="Lag Range">{{ minLag }} - {{ maxLag }}</el-descriptions-item>
                   <el-descriptions-item label="Filter Mode">{{ filterMode }}</el-descriptions-item>
                 </el-descriptions>
+              </div>
+            </div>
+
+            <!-- Real-world Data Panel -->
+            <div v-show="activePanel === 'realdata'" class="panel-content">
+              <div class="panel-header">
+                <h3 class="panel-title">
+                  <el-icon><Connection /></el-icon>
+                  Real-world Data
+                </h3>
+              </div>
+              <div class="panel-body">
+                <div class="empty-state-panel">
+                  <el-empty description="Connect and explore real datasets (coming soon)" :image-size="60" />
+                </div>
               </div>
             </div>
           </div>
@@ -640,36 +662,36 @@ export default {
             face: 'Inter, -apple-system, BlinkMacSystemFont, SF Pro Display, Segoe UI, system-ui, sans-serif',
             color: '#1F2937',
             bold: {
-              color: '#0EA5E9',
+              color: '#F97316',
               size: 17,
               face: 'Inter, -apple-system, BlinkMacSystemFont, SF Pro Display'
             }
           },
           borderWidth: 3,
-          borderWidthSelected: 5,
+          borderWidthSelected: 4,
           color: {
-            border: '#0EA5E9',
+            border: '#F97316',
             background: '#FFFFFF',
             highlight: {
-              border: '#0284C7',
-              background: '#EFF6FF'
+              border: '#EA580C',
+              background: '#FFF7ED'
             },
             hover: {
-              border: '#38BDF8',
-              background: '#F0F9FF'
+              border: '#FB923C',
+              background: '#FFEDD5'
             }
           },
           shadow: {
             enabled: true,
-            color: 'rgba(14, 165, 233, 0.25)',
+            color: 'rgba(249, 115, 22, 0.25)',
             size: 12,
             x: 0,
             y: 4
           },
           shadowSelected: {
             enabled: true,
-            color: 'rgba(14, 165, 233, 0.4)',
-            size: 18,
+            color: 'rgba(249, 115, 22, 0.4)',
+            size: 14,
             x: 0,
             y: 0
           },
@@ -679,10 +701,10 @@ export default {
           chosen: {
             node: function(values, id, selected) {
               if (selected) {
-                values.borderWidth = 5
-                values.shadowSize = 18
-                values.shadowColor = 'rgba(14, 165, 233, 0.4)'
-                values.size = 23
+                values.borderWidth = 4
+                values.shadowSize = 14
+                values.shadowColor = 'rgba(249, 115, 22, 0.4)'
+                values.size = 22.5
               }
             }
           }
@@ -1428,9 +1450,9 @@ export default {
 
 .collapse-btn:hover {
   transform: scale(1.1);
-  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.15),
-              0 0 0 2px rgba(14, 165, 233, 0.1) !important;
-  border-color: #0EA5E9 !important;
+  box-shadow: 0 6px 16px rgba(249, 115, 22, 0.15),
+              0 0 0 2px rgba(249, 115, 22, 0.1) !important;
+  border-color: #F97316 !important;
 }
 
 .sidebar-menu {
@@ -1445,8 +1467,8 @@ export default {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 18px;
-  border-radius: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   color: #4B5563;
@@ -1455,6 +1477,8 @@ export default {
   letter-spacing: -0.2px;
   position: relative;
   overflow: hidden;
+  border: 1px solid transparent;
+  background: #FFFFFF;
 }
 
 .menu-item::before {
@@ -1464,14 +1488,14 @@ export default {
   top: 0;
   bottom: 0;
   width: 0;
-  background: linear-gradient(90deg, rgba(14, 165, 233, 0.1) 0%, transparent 100%);
+  background: linear-gradient(90deg, rgba(249, 115, 22, 0.1) 0%, transparent 100%);
   transition: width 0.3s ease;
 }
 
 .menu-item:hover {
-  background: linear-gradient(135deg, #F3F4F6 0%, #F9FAFB 100%);
-  transform: translateX(3px);
-  color: #0EA5E9;
+  background: #F7FAFC;
+  color: #F97316;
+  border-color: #E5E7EB;
 }
 
 .menu-item:hover::before {
@@ -1479,17 +1503,14 @@ export default {
 }
 
 .menu-item.active {
-  background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%);
-  color: white;
-  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3),
-              0 0 0 1px rgba(14, 165, 233, 0.1);
-  font-weight: 600;
-  transform: translateX(3px);
+  background: #FFF7ED; /* solid, print-safe */
+  color: #C2410C; /* accessible orange */
+  border-color: #FDBA74; /* subtle outline */
+  font-weight: 700;
 }
 
 .menu-item.active::before {
-  width: 100%;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.15) 0%, transparent 100%);
+  display: none;
 }
 
 .menu-icon {
@@ -1498,14 +1519,35 @@ export default {
   transition: transform 0.3s ease;
 }
 
-.menu-item:hover .menu-icon,
-.menu-item.active .menu-icon {
+.menu-item:hover .menu-icon {
   transform: scale(1.1);
+}
+
+.menu-item.active .menu-icon {
+  color: #C2410C;
 }
 
 .menu-text {
   white-space: nowrap;
 }
+
+/* Collapsed sidebar adjustments */
+.sidebar.collapsed .menu-item {
+  justify-content: center;
+  padding: 12px;
+  min-width: 48px;
+}
+
+.sidebar.collapsed .menu-item.active {
+  background: #FFEDD5;
+  border: 2px solid #C2410C;
+  border-radius: 8px;
+}
+
+.sidebar.collapsed .menu-item.active .menu-icon {
+  color: #C2410C;
+}
+
 
 /* Main Content: 2-row layout */
 .main-content {
@@ -1560,7 +1602,7 @@ export default {
   padding: 16px 24px;
   min-height: 56px;
   border-bottom: none;
-  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%);
+  background: linear-gradient(135deg, #FB923C 0%, #F97316 100%);
   flex-shrink: 0;
   position: relative;
   overflow: hidden;
@@ -1798,7 +1840,7 @@ export default {
   padding: 16px 24px;
   min-height: 56px;
   border-bottom: none;
-  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%);
+  background: linear-gradient(135deg, #FB923C 0%, #F97316 100%);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1830,6 +1872,12 @@ export default {
   margin: 0;
   letter-spacing: -0.3px;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+.panel-title .el-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
 }
 
 .panel-actions {
@@ -1995,27 +2043,27 @@ export default {
   border-color: #004F8C;
 }
 
-/* Primary Button (Modern Blue with Glow) */
+/* Primary Button (Modern Orange with Glow) */
 :deep(.el-button--primary) {
-  background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%);
+  background: linear-gradient(135deg, #F97316 0%, #EA580C 100%);
   border: none;
   color: white;
-  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25),
-              0 0 0 1px rgba(14, 165, 233, 0.1);
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.25),
+              0 0 0 1px rgba(249, 115, 22, 0.1);
   font-weight: 600;
 }
 
 :deep(.el-button--primary:hover) {
-  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%);
-  box-shadow: 0 8px 20px rgba(14, 165, 233, 0.35),
-              0 0 20px rgba(14, 165, 233, 0.2);
+  background: linear-gradient(135deg, #FB923C 0%, #F97316 100%);
+  box-shadow: 0 8px 20px rgba(249, 115, 22, 0.35),
+              0 0 20px rgba(249, 115, 22, 0.2);
   transform: translateY(-2px);
 }
 
 :deep(.el-button--primary:active) {
-  background: linear-gradient(135deg, #0284C7 0%, #0369A1 100%);
+  background: linear-gradient(135deg, #EA580C 0%, #C2410C 100%);
   transform: translateY(0);
-  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.2);
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.2);
 }
 
 :deep(.el-button--primary.is-disabled) {
@@ -2110,7 +2158,7 @@ export default {
 
 /* Text Buttons */
 :deep(.el-button--text) {
-  color: #0EA5E9;
+  color: #F97316;
   padding: 8px 14px;
   border: none;
   background: transparent;
@@ -2118,8 +2166,8 @@ export default {
 }
 
 :deep(.el-button--text:hover) {
-  background: rgba(14, 165, 233, 0.1);
-  color: #0284C7;
+  background: rgba(249, 115, 22, 0.1);
+  color: #EA580C;
   border-radius: 8px;
 }
 
@@ -2177,8 +2225,8 @@ export default {
 }
 
 :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 2px #0EA5E9 inset,
-              0 4px 8px rgba(14, 165, 233, 0.1);
+  box-shadow: 0 0 0 2px #F97316 inset,
+              0 4px 8px rgba(249, 115, 22, 0.1);
   background: white;
 }
 
@@ -2300,19 +2348,19 @@ export default {
 }
 
 :deep(.el-radio__input.is-checked .el-radio__inner) {
-  background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%);
-  border-color: #0EA5E9;
-  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15),
-              0 2px 4px rgba(14, 165, 233, 0.2);
+  background: linear-gradient(135deg, #F97316 0%, #EA580C 100%);
+  border-color: #F97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.15),
+              0 2px 4px rgba(249, 115, 22, 0.2);
 }
 
 :deep(.el-radio__input.is-checked + .el-radio__label) {
-  color: #0EA5E9;
+  color: #F97316;
   font-weight: 600;
 }
 
 :deep(.el-radio:hover .el-radio__inner) {
-  border-color: #0EA5E9;
+  border-color: #F97316;
 }
 
 :deep(.el-radio__label) {
@@ -2359,9 +2407,9 @@ export default {
 }
 
 :deep(.el-switch.is-checked .el-switch__core) {
-  background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%);
-  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.3),
-              0 0 0 3px rgba(14, 165, 233, 0.1);
+  background: linear-gradient(135deg, #F97316 0%, #EA580C 100%);
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.3),
+              0 0 0 3px rgba(249, 115, 22, 0.1);
 }
 
 :deep(.el-switch__action) {
@@ -2389,27 +2437,27 @@ export default {
 }
 
 :deep(.el-slider__bar) {
-  background: linear-gradient(90deg, #0EA5E9 0%, #0284C7 100%);
+  background: linear-gradient(90deg, #F97316 0%, #EA580C 100%);
   height: 8px;
   border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.25),
-              0 0 0 1px rgba(14, 165, 233, 0.1);
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.25),
+              0 0 0 1px rgba(249, 115, 22, 0.1);
 }
 
 :deep(.el-slider__button) {
   width: 22px;
   height: 22px;
   border: 3px solid white;
-  background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%);
-  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35),
-              0 0 0 3px rgba(14, 165, 233, 0.15);
+  background: linear-gradient(135deg, #F97316 0%, #EA580C 100%);
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.35),
+              0 0 0 3px rgba(249, 115, 22, 0.15);
   transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 :deep(.el-slider__button:hover) {
   transform: scale(1.2);
-  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.4),
-              0 0 0 4px rgba(14, 165, 233, 0.2);
+  box-shadow: 0 6px 16px rgba(249, 115, 22, 0.4),
+              0 0 0 4px rgba(249, 115, 22, 0.2);
 }
 
 :deep(.el-slider__button:active) {
@@ -2543,16 +2591,16 @@ export default {
 
 /* Specific Button Styles */
 :deep(.vis-edit) {
-  background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%) !important;
+  background: linear-gradient(135deg, #F97316 0%, #EA580C 100%) !important;
   border: none !important;
   color: white !important;
   font-weight: 600 !important;
-  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.25) !important;
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.25) !important;
 }
 
 :deep(.vis-edit:hover) {
-  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%) !important;
-  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35) !important;
+  background: linear-gradient(135deg, #FB923C 0%, #F97316 100%) !important;
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.35) !important;
   color: white !important;
 }
 
@@ -2622,4 +2670,32 @@ export default {
 }
 </style>
 
+<style>
+/* Global Element Plus Theme Override - Orange */
+:root {
+  --el-color-primary: #F97316;
+  --el-color-primary-light-3: #FB923C;
+  --el-color-primary-light-5: #FDBA74;
+  --el-color-primary-light-7: #FED7AA;
+  --el-color-primary-light-8: #FFEDD5;
+  --el-color-primary-light-9: #FFF7ED;
+  --el-color-primary-dark-2: #EA580C;
+}
+
+.el-button--primary {
+  background-color: #F97316;
+  border-color: #F97316;
+}
+
+.el-button--primary:hover,
+.el-button--primary:focus {
+  background-color: #FB923C;
+  border-color: #FB923C;
+}
+
+.el-button--primary:active {
+  background-color: #EA580C;
+  border-color: #EA580C;
+}
+</style>
 
