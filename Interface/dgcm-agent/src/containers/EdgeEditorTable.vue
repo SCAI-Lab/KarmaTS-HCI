@@ -3,7 +3,7 @@
     <!-- Title -->
     <div class="editor-title">
       <span class="title-label">Edge Information</span>
-      <span v-if="currentU && currentV" class="title-value">: {{ currentU }} → {{ currentV }}</span>
+      <span v-if="currentU && currentV" class="title-value">: {{ currentU }} to {{ currentV }}<span v-if="currentUType && currentVType" class="type-info"> ({{ currentUType }} → {{ currentVType }})</span></span>
     </div>
     
     <!-- Key-Value Table -->
@@ -67,15 +67,13 @@
               style="width: 100px;"/>
           </div>
 
-          <!-- Setting Mode -->
-          <el-radio-group 
-            v-if="config.key === 'settingMode'"
-            v-model="mode"
-            size="small">
-            <el-radio v-for="item in comp_opts.mode_options" :key="item.value" :label="item.value">
-              {{ item.text }}
-            </el-radio>
-          </el-radio-group>
+          <!-- Functionals -->
+          <div v-if="config.key === 'functional'" class="functional-config">
+            <el-select v-model="functionalType" size="small" placeholder="Select functional type" style="width: 100%;">
+              <el-option label="Neural Learner" value="neural_learner"/>
+              <el-option label="Template" value="template"/>
+            </el-select>
+          </div>
 
           <!-- Effect Duration -->
           <el-input-number 
@@ -204,8 +202,8 @@
               :key="option.key"
               :label="option.label"
               :value="option.key">
-              <span style="font-weight: 600; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; color: #FFFFFF;">{{ option.label }}</span>
-              <span style="font-size: 12px; color: rgba(255, 255, 255, 0.8); margin-left: 8px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;">{{ option.description }}</span>
+              <span style="font-weight: 600; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; color: #1F2937;">{{ option.label }}</span>
+              <span style="font-size: 12px; color: #6B7280; margin-left: 8px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;">{{ option.description }}</span>
             </el-option>
           </el-select>
         </div>
@@ -253,7 +251,7 @@ export default {
       input_len: 1,
       scaleSign: '+',
       absScale: 1,
-      mode: 'sum',
+      functionalType: '',
       effect_len: 1,
       mapping: {},
       flip: false,
@@ -267,6 +265,8 @@ export default {
       internalVType: null,
       internalDbEdge: null,
       internalEditType: 'create',
+      internalU: '',
+      internalV: '',
 
       // UI state
       selectedConfigKey: null,
@@ -276,11 +276,6 @@ export default {
 
       // Configuration options
       comp_opts: {
-        mode_options: [
-          { value: 'sum', text: 'Sum' },
-          { value: 'avg', text: 'Average' },
-          { value: 'last', text: 'Last' }
-        ],
         lowUpStep: 0.01
       },
 
@@ -290,7 +285,7 @@ export default {
         { key: 'inputLength', label: 'Input Length', description: 'Sequence length', removable: false },
         { key: 'effectDirection', label: 'Effect Direction', description: 'Positive or negative', removable: true, requiresType: 'continuous' },
         { key: 'effectScale', label: 'Effect Scale', description: 'Magnitude of effect', removable: true, requiresType: 'continuous' },
-        { key: 'settingMode', label: 'Setting Mode', description: 'Aggregation method', removable: true, requiresType: 'continuous' },
+        { key: 'functional', label: 'Functional', description: 'Neural learner/template', removable: true },
         { key: 'effectDuration', label: 'Effect Duration', description: 'Duration of effect', removable: true, requiresType: 'continuous' },
         { key: 'catMapping', label: 'Category Mapping', description: 'Map source to target categories', removable: true, requiresEdgeType: 'catToCat' },
         { key: 'oppositeRigger', label: 'Opposite Trigger', description: 'Flip binary logic', removable: true, requiresEdgeType: 'binToBin' },
@@ -303,8 +298,8 @@ export default {
   },
 
   computed: {
-    currentU() { return this.u || '' },
-    currentV() { return this.v || '' },
+    currentU() { return this.u || this.internalU || '' },
+    currentV() { return this.v || this.internalV || '' },
     currentUType() { return this.internalUType || this.uType },
     currentVType() { return this.internalVType || this.vType },
     currentDbEdge() { return this.internalDbEdge || this.dbEdge || {} },
@@ -377,7 +372,7 @@ export default {
         this.input_len = this.dbEdge.input_len || 1
         this.scaleSign = this.dbEdge.scale_sign || '+'
         this.absScale = Math.abs(this.dbEdge.scale || 1)
-        this.mode = this.dbEdge.mode || 'sum'
+        this.functionalType = this.dbEdge.functional_type || ''
         this.effect_len = this.dbEdge.effect_len || 1
         this.mapping = this.dbEdge.mapping || {}
         this.flip = this.dbEdge.flip || false
@@ -396,7 +391,7 @@ export default {
         this.activeConfigKeys = ['lag', 'inputLength']
         
         if (this.vCon) {
-          this.activeConfigKeys.push('effectDirection', 'effectScale', 'settingMode')
+          this.activeConfigKeys.push('effectDirection', 'effectScale')
         }
         if (this.uCatVCat) this.activeConfigKeys.push('catMapping')
         if (this.uBinVBin) this.activeConfigKeys.push('oppositeRigger')
@@ -414,13 +409,38 @@ export default {
       this.internalUType = uType
       this.internalVType = vType
       this.internalDbEdge = edgeData
+      
+      // Store from/to node names from edgeData (with fallback to parsing from ID)
+      if (edgeData && edgeData.from) {
+        this.internalU = edgeData.from
+      } else if (edgeData && edgeData.id) {
+        // Fallback: parse from edge ID format "from-to-lag" or "O%from%L%lag%D%to"
+        const id = edgeData.id
+        if (id.includes('%')) {
+          // Format: "O%from%L%lag%D%to"
+          const parts = id.split('%')
+          if (parts.length >= 2) this.internalU = parts[1]
+          if (parts.length >= 5) this.internalV = parts[4]
+        } else {
+          // Format: "from-to-lag"
+          const parts = id.split('-')
+          if (parts.length >= 2) {
+            this.internalU = parts[0]
+            this.internalV = parts[1]
+          }
+        }
+      }
+      
+      if (edgeData && edgeData.to) {
+        this.internalV = edgeData.to
+      }
 
       // Initialize with the data
       this.lag = edgeData.lag || 0
       this.input_len = edgeData.input_len || 1
       this.scaleSign = (edgeData.scale >= 0) ? '+' : '-'
       this.absScale = Math.abs(edgeData.scale || 1)
-      this.mode = edgeData.mode || 'sum'
+      this.functionalType = edgeData.functional_type || ''
       this.effect_len = edgeData.effect_len || 1
       this.mapping = edgeData.mapping || {}
       this.flip = edgeData.flip || false
@@ -443,7 +463,7 @@ export default {
         this.activeConfigKeys = ['lag', 'inputLength']
         
         if (this.vCon) {
-          this.activeConfigKeys.push('effectDirection', 'effectScale', 'settingMode')
+          this.activeConfigKeys.push('effectDirection', 'effectScale')
         }
         if (this.uCatVCat) this.activeConfigKeys.push('catMapping')
         if (this.uBinVBin) this.activeConfigKeys.push('oppositeRigger')
@@ -486,8 +506,11 @@ export default {
 
       if (this.vCon) {
         data.scale = this.scaleSign === '+' ? this.absScale : -this.absScale
-        data.mode = this.mode
         data.effect_len = this.effect_len
+      }
+      
+      if (this.functionalType) {
+        data.functional_type = this.functionalType
       }
 
       if (this.uCatVCat) data.mapping = this.mapping
@@ -507,6 +530,14 @@ export default {
 
     cancel() {
       this.$emit('cancel-edge')
+    }
+  },
+  watch: {
+    u(newVal) {
+      if (newVal) this.internalU = newVal
+    },
+    v(newVal) {
+      if (newVal) this.internalV = newVal
     }
   }
 }
@@ -654,24 +685,41 @@ export default {
   background-color: #F97316;
 }
 
+/* Functionals dropdown font consistency */
+.functional-config :deep(.el-select) {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif !important;
+}
+
+.functional-config :deep(.el-select .el-input__inner) {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif !important;
+  font-size: 13px !important;
+}
+
+.functional-config :deep(.el-select .el-input__suffix) {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif !important;
+}
+
+
 /* Dropdown options styling */
 .add-row :deep(.el-select-dropdown) {
-  background-color: #F97316;
+  background-color: #FFFFFF;
+  border: 1px solid #E5E7EB;
 }
 
 .add-row :deep(.el-select-dropdown .el-select-dropdown__item) {
-  background-color: #F97316;
-  color: #FFFFFF;
+  background-color: #FFFFFF;
+  color: #1F2937;
 }
 
 .add-row :deep(.el-select-dropdown .el-select-dropdown__item:hover) {
-  background-color: #FB923C;
-  color: #FFFFFF;
+  background-color: #F3F4F6;
+  color: var(--theme-primary, #F97316);
 }
 
 .add-row :deep(.el-select-dropdown .el-select-dropdown__item.selected) {
-  background-color: #EA580C;
-  color: #FFFFFF;
+  background-color: var(--theme-primary-lightest, #FFF7ED);
+  color: var(--theme-primary-dark, #EA580C);
+  font-weight: 600;
 }
 
 /* Inline Inputs */
@@ -748,6 +796,14 @@ export default {
   .table-row {
     grid-template-columns: 180px 1fr 50px;
   }
+}
+</style>
+
+<style>
+/* Global style for dropdown menu items (rendered outside component via teleport) */
+.el-select-dropdown__item {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif !important;
+  font-size: 13px !important;
 }
 </style>
 

@@ -38,6 +38,16 @@
             <el-radio label="binary"/>
           </el-radio-group>
 
+          <!-- Typical Range (Continuous) -->
+          <div v-if="config.key === 'typicalRange'" class="typical-range-config">
+            <div class="inline-inputs">
+              <span class="param-label">Min:</span>
+              <el-input-number v-model="typicalRangeMin" size="small" :max="typicalRangeMax" :controls="false" style="width: 100px;"/>
+              <span class="param-label">Max:</span>
+              <el-input-number v-model="typicalRangeMax" size="small" :min="typicalRangeMin" :controls="false" style="width: 100px;"/>
+            </div>
+          </div>
+
           <!-- Distribution (Continuous) -->
           <div v-if="config.key === 'distribution'" class="distribution-config">
             <div class="inline-inputs" style="margin-bottom: 8px;">
@@ -95,6 +105,16 @@
             </div>
           </div>
 
+          <!-- Aggregation Mode -->
+          <el-radio-group 
+            v-if="config.key === 'aggregationMode'"
+            v-model="aggregationMode"
+            size="small">
+            <el-radio label="sum">Sum</el-radio>
+            <el-radio label="avg">Average</el-radio>
+            <el-radio label="last">Last</el-radio>
+          </el-radio-group>
+
           <!-- Memo -->
           <el-input 
             v-if="config.key === 'memo'"
@@ -130,8 +150,8 @@
               :key="option.key"
               :label="option.label"
               :value="option.key">
-              <span style="font-weight: 600; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; color: #FFFFFF;">{{ option.label }}</span>
-              <span style="font-size: 12px; color: rgba(255, 255, 255, 0.8); margin-left: 8px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;">{{ option.description }}</span>
+              <span style="font-weight: 600; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; color: #1F2937;">{{ option.label }}</span>
+              <span style="font-size: 12px; color: #6B7280; margin-left: 8px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;">{{ option.description }}</span>
             </el-option>
           </el-select>
         </div>
@@ -185,6 +205,7 @@ export default {
       nodeType: 'continuous',
       valChips: [],
       memo: '',
+      aggregationMode: 'sum',
       
       // Distribution parameters
       distributionType: 'normal',
@@ -192,6 +213,10 @@ export default {
       distStdDev: 1,
       distMin: 0,
       distMax: 1,
+      
+      // Typical range
+      typicalRangeMin: null,
+      typicalRangeMax: null,
       
       // UI state
       selectedConfigKey: null,
@@ -211,6 +236,8 @@ export default {
       allConfigs: [
         { key: 'nodeName', label: 'Node Name', description: 'Unique identifier', removable: false },
         { key: 'nodeType', label: 'Type', description: 'continuous / categorical / binary', removable: false },
+        { key: 'aggregationMode', label: 'Aggregation Mode', description: 'Aggregation method', removable: true },
+        { key: 'typicalRange', label: 'Typical Range', description: 'Expected min and max values', removable: true, requiresType: 'continuous' },
         { key: 'distribution', label: 'Distribution', description: 'Statistical distribution parameters', removable: true, requiresType: 'continuous' },
         { key: 'categories', label: 'Categories', description: 'Possible values for categorical', removable: true, requiresType: 'categorical' },
         { key: 'memo', label: 'Memo', description: 'Additional notes', removable: true }
@@ -276,13 +303,23 @@ export default {
         distMin: 0,
         distMax: 1,
         valChips: [],
-        memo: ''
+        memo: '',
+        aggregationMode: 'sum',
+        typicalRangeMin: null,
+        typicalRangeMax: null
       }
 
       if (this.dbNode && Object.keys(this.dbNode).length > 0) {
         this.nodeName = this.dbNode.id || defaults.nodeName
         this.nodeType = this.dbNode.type || defaults.nodeType
         this.memo = this.dbNode.memo || defaults.memo
+        this.aggregationMode = this.dbNode.aggregation_mode || defaults.aggregationMode || 'sum'
+        
+        // Load typical range
+        if (this.dbNode.typical_range && Array.isArray(this.dbNode.typical_range) && this.dbNode.typical_range.length >= 2) {
+          this.typicalRangeMin = this.dbNode.typical_range[0]
+          this.typicalRangeMax = this.dbNode.typical_range[1]
+        }
         
         // Load distribution data (new format)
         if (this.dbNode.distribution) {
@@ -308,6 +345,9 @@ export default {
         this.activeConfigKeys = ['nodeName', 'nodeType']
         
         if (this.nodeType === 'continuous') {
+          if (this.typicalRangeMin !== null && this.typicalRangeMax !== null) {
+            this.activeConfigKeys.push('typicalRange')
+          }
           this.activeConfigKeys.push('distribution')
         } else if (this.nodeType === 'categorical' && this.valChips.length > 0) {
           this.activeConfigKeys.push('categories')
@@ -330,12 +370,22 @@ export default {
         distMin: 0,
         distMax: 1,
         valChips: [],
-        memo: ''
+        memo: '',
+        aggregationMode: 'sum',
+        typicalRangeMin: null,
+        typicalRangeMax: null
       }
 
       this.nodeName = nodeData.id || defaults.nodeName
       this.nodeType = nodeData.type || defaults.nodeType
       this.memo = nodeData.memo || defaults.memo
+      this.aggregationMode = nodeData.aggregation_mode || defaults.aggregationMode || 'sum'
+      
+      // Load typical range
+      if (nodeData.typical_range && Array.isArray(nodeData.typical_range) && nodeData.typical_range.length >= 2) {
+        this.typicalRangeMin = nodeData.typical_range[0]
+        this.typicalRangeMax = nodeData.typical_range[1]
+      }
       
       // Load distribution data (new format)
       if (nodeData.distribution) {
@@ -361,6 +411,9 @@ export default {
       this.activeConfigKeys = ['nodeName', 'nodeType']
       
       if (this.nodeType === 'continuous') {
+        if (this.typicalRangeMin !== null && this.typicalRangeMax !== null) {
+          this.activeConfigKeys.push('typicalRange')
+        }
         this.activeConfigKeys.push('distribution')
       } else if (this.nodeType === 'categorical' && this.valChips.length > 0) {
         this.activeConfigKeys.push('categories')
@@ -415,10 +468,15 @@ export default {
 
       const attr = {
         type: this.nodeType,
-        memo: this.memo
+        memo: this.memo,
+        aggregation_mode: this.aggregationMode
       }
 
       if (this.nodeType === 'continuous') {
+        if (this.typicalRangeMin !== null && this.typicalRangeMax !== null) {
+          attr.typical_range = [this.typicalRangeMin, this.typicalRangeMax]
+        }
+        
         attr.distribution = {
           type: this.distributionType
         }
@@ -594,22 +652,24 @@ export default {
 
 /* Dropdown options styling */
 .add-row :deep(.el-select-dropdown) {
-  background-color: #F97316;
+  background-color: #FFFFFF;
+  border: 1px solid #E5E7EB;
 }
 
 .add-row :deep(.el-select-dropdown .el-select-dropdown__item) {
-  background-color: #F97316;
-  color: #FFFFFF;
+  background-color: #FFFFFF;
+  color: #1F2937;
 }
 
 .add-row :deep(.el-select-dropdown .el-select-dropdown__item:hover) {
-  background-color: #FB923C;
-  color: #FFFFFF;
+  background-color: #F3F4F6;
+  color: var(--theme-primary, #F97316);
 }
 
 .add-row :deep(.el-select-dropdown .el-select-dropdown__item.selected) {
-  background-color: #EA580C;
-  color: #FFFFFF;
+  background-color: var(--theme-primary-lightest, #FFF7ED);
+  color: var(--theme-primary-dark, #EA580C);
+  font-weight: 600;
 }
 
 /* Inline Inputs */

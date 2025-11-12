@@ -11,11 +11,12 @@
         <span class="header-subtitle">Time‑series simulation with causal dynamics</span>
       </div>
       <div class="header-right">
+        <ThemeSelector />
         <el-badge :value="hasUnsavedChanges ? '!' : ''" class="item" :hidden="!hasUnsavedChanges">
           <el-button :icon="Document" circle />
         </el-badge>
         <el-dropdown>
-          <el-avatar :size="36" style="background-color: #F97316; cursor: pointer;">
+          <el-avatar :size="36" class="user-avatar" style="cursor: pointer;">
             <el-icon><User /></el-icon>
           </el-avatar>
           <template #dropdown>
@@ -117,8 +118,15 @@
             </div>
           </div>
 
+          <!-- Resize Handle (Horizontal) -->
+          <div 
+            class="resize-handle resize-handle-horizontal"
+            @mousedown="startHorizontalResize"
+            :class="{ 'resizing': isHorizontalResizing }"
+          ></div>
+
           <!-- RIGHT: Filters Section (Always Visible, Pinned) -->
-          <div class="filters-section">
+          <div class="filters-section" :style="{ width: filtersWidth + 'px' }">
             <div class="filters-header">
               <h3 class="filters-title">
                 <el-icon><Filter /></el-icon>
@@ -174,8 +182,16 @@
         </div>
         </div>
 
+        <!-- Resize Handle (Vertical) -->
+        <div 
+          class="resize-handle resize-handle-vertical"
+          @mousedown.stop="startVerticalResize"
+          @click.stop
+          :class="{ 'resizing': isVerticalResizing }"
+        ></div>
+
         <!-- BOTTOM ROW: Dynamic Panel (Full Width) -->
-          <div class="bottom-row">
+          <div class="bottom-row" :style="bottomRowHeight ? { height: bottomRowHeight + 'px' } : {}">
           <div class="dynamic-panel">
             <!-- Graph Editor Panel (Node/Edge) -->
             <div v-show="activePanel === 'editor'" class="panel-content">
@@ -197,6 +213,8 @@
           <div v-else-if="selected.type==='edge'">
             <EdgeEditorTable 
               ref="edgeEditor"
+              :u="selectedEdgeFrom"
+              :v="selectedEdgeTo"
               @save-edge="handleSaveEdge"
               @cancel-edge="handleCancelEdge"
             />
@@ -425,6 +443,8 @@ import Plotly from 'plotly.js/dist/plotly'
 import apiClient from '@/axiosConfig.js'
 import NodeEditorTable from '@/containers/NodeEditorTable.vue'
 import EdgeEditorTable from '@/containers/EdgeEditorTable.vue'
+import ThemeSelector from '@/components/ThemeSelector.vue'
+import { useTheme } from '@/composables/useTheme'
 // AlgorithmComparison removed from this panel's layout
 import { getDiscoveryResults, runDiscoveryAlgorithm, mockDiscoveryResults } from '@/mocks/discoveryResults.js'
 import { 
@@ -451,7 +471,8 @@ export default {
   name: 'App',
   components: {
     NodeEditorTable,
-    EdgeEditorTable
+    EdgeEditorTable,
+    ThemeSelector
   },
   data() {
     return {
@@ -477,6 +498,12 @@ export default {
       sidebarCollapsed: false,
       activePanel: 'editor', // Which panel is shown in right column
       
+      // Resize state
+      isHorizontalResizing: false,
+      isVerticalResizing: false,
+      filtersWidth: parseInt(localStorage.getItem('karmats-filters-width')) || 320,
+      bottomRowHeight: parseInt(localStorage.getItem('karmats-bottom-height')) || null,
+      
       // graph
       network: null,
       nodesDS: null,
@@ -501,6 +528,8 @@ export default {
 
       // selection
       selected: { type: null, id: null },
+      selectedEdgeFrom: '',
+      selectedEdgeTo: '',
 
       // toolbar
       editMode: true,
@@ -550,6 +579,81 @@ export default {
     },
     toggleSidebar() {
       this.sidebarCollapsed = !this.sidebarCollapsed
+    },
+
+    startHorizontalResize(e) {
+      this.isHorizontalResizing = true
+      document.body.style.cursor = 'col-resize'
+      document.body.style.userSelect = 'none'
+      const startX = e.clientX
+      const startWidth = this.filtersWidth
+
+      const handleMouseMove = (e) => {
+        const delta = startX - e.clientX // Inverted because we're resizing from the left
+        let newWidth = startWidth + delta
+        
+        // Constraints
+        if (newWidth < 200) newWidth = 200
+        if (newWidth > 600) newWidth = 600
+        
+        this.filtersWidth = newWidth
+        localStorage.setItem('karmats-filters-width', newWidth.toString())
+      }
+
+      const handleMouseUp = () => {
+        this.isHorizontalResizing = false
+        document.body.style.cursor = ''
+        document.body.style.userSelect = ''
+        document.removeEventListener('mousemove', handleMouseMove)
+        document.removeEventListener('mouseup', handleMouseUp)
+      }
+
+      document.addEventListener('mousemove', handleMouseMove)
+      document.addEventListener('mouseup', handleMouseUp)
+      e.preventDefault()
+    },
+
+    startVerticalResize(e) {
+      this.isVerticalResizing = true
+      document.body.style.cursor = 'row-resize'
+      document.body.style.userSelect = 'none'
+      const startY = e.clientY
+      const topRow = this.$el.querySelector('.top-row')
+      const bottomRow = this.$el.querySelector('.bottom-row')
+      const mainContent = this.$el.querySelector('.main-content')
+      
+      if (!topRow || !bottomRow || !mainContent) return
+      
+      const startHeight = bottomRow.offsetHeight
+      const mainContentHeight = mainContent.offsetHeight
+
+      const handleMouseMove = (e) => {
+        const delta = e.clientY - startY
+        let newHeight = startHeight + delta
+        
+        // Constraints - ensure both panels have minimum space
+        const minTopHeight = 400
+        const minBottomHeight = 300
+        const maxBottomHeight = mainContentHeight - minTopHeight - 40 // 40px for gap
+        
+        if (newHeight < minBottomHeight) newHeight = minBottomHeight
+        if (newHeight > maxBottomHeight) newHeight = maxBottomHeight
+        
+        this.bottomRowHeight = newHeight
+        localStorage.setItem('karmats-bottom-height', newHeight.toString())
+      }
+
+      const handleMouseUp = () => {
+        this.isVerticalResizing = false
+        document.body.style.cursor = ''
+        document.body.style.userSelect = ''
+        document.removeEventListener('mousemove', handleMouseMove)
+        document.removeEventListener('mouseup', handleMouseUp)
+      }
+
+      document.addEventListener('mousemove', handleMouseMove)
+      document.addEventListener('mouseup', handleMouseUp)
+      e.preventDefault()
     },
 
     alertTodo(msg) {
@@ -815,6 +919,11 @@ export default {
         if (edgeData && this.$refs.edgeEditor) {
           const fromNode = this.nodesDS.get(edgeData.from)
           const toNode = this.nodesDS.get(edgeData.to)
+          
+          // Store node names for the title
+          this.selectedEdgeFrom = edgeData.from
+          this.selectedEdgeTo = edgeData.to
+          
           this.$refs.edgeEditor.setData(fromNode.type, toNode.type, edgeData)
           this.$refs.edgeEditor.setEditMode('edit')
         }
@@ -871,6 +980,8 @@ export default {
     handleCancelEdge() {
       this.network.unselectAll()
       this.selected = { type: null, id: null }
+      this.selectedEdgeFrom = ''
+      this.selectedEdgeTo = ''
     },
 
     unique(arr) { return Array.from(new Set(arr)) },
@@ -1303,6 +1414,11 @@ export default {
       }
     },
   },
+  mounted() {
+    // Initialize theme system
+    const { initTheme } = useTheme()
+    initTheme()
+  },
   watch: {
     editMode(val) {
       if (this.network) this.network.setOptions({ manipulation: { enabled: val } })
@@ -1318,15 +1434,16 @@ export default {
 }
 
 #app {
-  /* Modern gradient background */
-  background: linear-gradient(135deg, #F9FAFB 0%, #F3F4F6 100%);
-  min-height: 100vh;
+  /* Modern gradient background - uses theme variable */
+  background: var(--theme-bg-gradient, linear-gradient(135deg, #F9FAFB 0%, #F3F4F6 100%));
+  height: 100vh;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
   font-weight: 400;
-  color: #1F2937;
+  color: var(--theme-text-primary, #1F2937);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: -0.011em;
@@ -1334,20 +1451,24 @@ export default {
 
 /* Dashboard Header - Glassmorphism */
 .dashboard-header {
-  height: 72px;
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.95) 0%, rgba(2, 132, 199, 0.95) 100%);
+  height: 56px;
+  background: linear-gradient(135deg, var(--theme-header-from, rgba(14, 165, 233, 0.95)) 0%, var(--theme-header-to, rgba(2, 132, 199, 0.95)) 100%);
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 0 40px;
-  box-shadow: 0 4px 24px rgba(14, 165, 233, 0.15), 
+  box-shadow: 0 4px 24px var(--theme-header-shadow, rgba(14, 165, 233, 0.15)), 
               0 1px 0 rgba(255, 255, 255, 0.1) inset;
   position: sticky;
   top: 0;
   z-index: 1000;
   border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.user-avatar {
+  background-color: var(--theme-primary, #F97316) !important;
 }
 
 .header-left {
@@ -1411,6 +1532,7 @@ export default {
 .dashboard-container {
   display: flex;
   flex: 1;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -1429,6 +1551,8 @@ export default {
   position: relative;
   z-index: 100;
   border-right: 1px solid rgba(226, 232, 240, 0.6);
+  flex-shrink: 0;
+  overflow: visible;
 }
 
 .sidebar.collapsed {
@@ -1461,6 +1585,10 @@ export default {
   gap: 6px;
   padding: 0 20px;
   margin-top: 24px;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
 }
 
 .menu-item {
@@ -1503,9 +1631,9 @@ export default {
 }
 
 .menu-item.active {
-  background: #FFF7ED; /* solid, print-safe */
-  color: #C2410C; /* accessible orange */
-  border-color: #FDBA74; /* subtle outline */
+  background: var(--theme-sidebar-active, #FFF7ED);
+  color: var(--theme-sidebar-active-text, #C2410C);
+  border-color: var(--theme-sidebar-active-border, #FDBA74);
   font-weight: 700;
 }
 
@@ -1539,13 +1667,13 @@ export default {
 }
 
 .sidebar.collapsed .menu-item.active {
-  background: #FFEDD5;
-  border: 2px solid #C2410C;
+  background: var(--theme-sidebar-active, #FFEDD5);
+  border: 2px solid var(--theme-sidebar-active-text, #C2410C);
   border-radius: 8px;
 }
 
 .sidebar.collapsed .menu-item.active .menu-icon {
-  color: #C2410C;
+  color: var(--theme-sidebar-active-text, #C2410C);
 }
 
 
@@ -1554,38 +1682,41 @@ export default {
   display: flex; 
   flex-direction: column; 
   flex: 1;
-  gap: 24px;
-  padding: 24px;
+  gap: 0;
+  padding: 20px;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 
 /* Top Row: Graph + Filters */
 .top-row {
-  flex: 1;
   display: flex;
-  gap: 24px;
-  overflow: hidden;
+  gap: 20px;
+  flex: 1 1 0;
   min-height: 0;
-  max-height: calc(100vh - 72px - 520px - 72px); /* viewport - header - bottom row - padding */
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+  margin-bottom: 0;
 }
 
 /* Graph Section (Left side of top row) - ELEVATED PRIMARY AREA */
 .graph-section {
-  flex: 1;
+  flex: 1 1 65%;
   display: flex; 
   flex-direction: column; 
   background: white;
-  border-radius: 20px; 
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08),
-              0 2px 8px rgba(0, 0, 0, 0.04),
+  border-radius: 16px; 
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.06),
+              0 2px 8px rgba(0, 0, 0, 0.03),
               0 0 0 1px rgba(0, 0, 0, 0.02);
   overflow: hidden;
-  min-height: 0;
-  max-height: 100%;
-  height: 100%;
   position: relative;
   transform: translateZ(0);
   transition: all 0.3s ease;
+  min-width: 500px;
+  max-width: 100%;
 }
 
 .graph-section:hover {
@@ -1599,10 +1730,10 @@ export default {
   display: flex; 
   justify-content: space-between;
   align-items: center; 
-  padding: 16px 24px;
-  min-height: 56px;
+  padding: 10px 20px;
+  min-height: 44px;
   border-bottom: none;
-  background: linear-gradient(135deg, #FB923C 0%, #F97316 100%);
+  background: linear-gradient(135deg, var(--theme-panel-from, #FB923C) 0%, var(--theme-panel-to, #F97316) 100%);
   flex-shrink: 0;
   position: relative;
   overflow: hidden;
@@ -1631,12 +1762,12 @@ export default {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 18px;
-  font-weight: 700; 
+  font-size: 14px;
+  font-weight: 600; 
   color: white;
   margin: 0;
-  letter-spacing: -0.4px;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  letter-spacing: -0.2px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 
 .header-actions {
@@ -1647,11 +1778,12 @@ export default {
 
 .graph-wrapper { 
   flex: 1;
-  padding: 24px;
+  padding: 20px;
   overflow: hidden;
   min-height: 0;
-  max-height: 100%;
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
 .graph-container { 
@@ -1671,31 +1803,78 @@ export default {
   box-shadow: inset 0 2px 8px rgba(14, 165, 233, 0.05);
 }
 
+/* Resize Handles */
+.resize-handle {
+  background: transparent;
+  transition: background 0.2s ease;
+  z-index: 1000;
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: auto;
+}
+
+.resize-handle-horizontal {
+  width: 4px;
+  cursor: col-resize;
+  margin: 0 -2px;
+}
+
+.resize-handle-horizontal:hover,
+.resize-handle-horizontal.resizing {
+  background: var(--theme-primary, #F97316);
+}
+
+.resize-handle-vertical {
+  height: 12px;
+  cursor: row-resize;
+  margin: 4px 0;
+  width: 100%;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1001;
+  background: transparent;
+  pointer-events: auto !important;
+}
+
+.resize-handle-vertical:hover,
+.resize-handle-vertical.resizing {
+  background: var(--theme-primary, #F97316);
+}
+
 /* Filters Section (Right side of top row, Pinned) - LIGHTER WEIGHT */
 .filters-section {
-  width: 340px;
-  background: rgba(255, 255, 255, 0.8);
+  flex: 0 0 auto;
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border-radius: 18px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04),
+  border-radius: 16px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.05),
               0 0 0 1px rgba(0, 0, 0, 0.02);
   overflow: hidden;
-  flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  min-width: 200px;
+  max-width: 600px;
 }
 
 /* Bottom Row: Dynamic Panel (Full Width) */
 .bottom-row {
-  height: 520px;
-  flex-shrink: 0;
+  flex: 0 0 40%;
+  min-height: 300px;
+  max-height: 70%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+  margin-top: 0;
 }
 
 /* Filters Header - Subtle, Less Important */
 .filters-header {
-  padding: 16px 24px;
-  min-height: 56px;
+  padding: 10px 20px;
+  min-height: 44px;
   border-bottom: 1px solid #E5E7EB;
   background: transparent;
 }
@@ -1704,7 +1883,7 @@ export default {
   display: flex; 
   align-items: center; 
   gap: 8px;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   color: #6B7280;
   margin: 0;
@@ -1718,9 +1897,9 @@ export default {
 }
 
 .section-header-compact {
-  padding: 16px 20px;
+  padding: 10px 20px;
   border-bottom: none;
-  background: linear-gradient(135deg, #FB7185 0%, #F43F5E 100%);
+  background: linear-gradient(135deg, var(--theme-panel-from, #FB7185) 0%, var(--theme-panel-to, #F43F5E) 100%);
   position: relative;
   overflow: hidden;
 }
@@ -1751,7 +1930,10 @@ export default {
 }
 
 .filters-content {
+  flex: 1;
   padding: 20px;
+  overflow: hidden;
+  min-height: 0;
 }
 
 /* Single column checkbox groups */
@@ -1813,9 +1995,9 @@ export default {
   width: 100%;
   height: 100%;
   background: white;
-  border-radius: 20px;
+  border-radius: 16px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.06),
-              0 2px 8px rgba(0, 0, 0, 0.04),
+              0 2px 8px rgba(0, 0, 0, 0.03),
               0 0 0 1px rgba(0, 0, 0, 0.02);
   overflow: hidden;
   display: flex;
@@ -1837,10 +2019,10 @@ export default {
 }
 
 .panel-header {
-  padding: 16px 24px;
-  min-height: 56px;
+  padding: 10px 20px;
+  min-height: 44px;
   border-bottom: none;
-  background: linear-gradient(135deg, #FB923C 0%, #F97316 100%);
+  background: linear-gradient(135deg, var(--theme-panel-from, #FB923C) 0%, var(--theme-panel-to, #F97316) 100%);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1866,7 +2048,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   color: white;
   margin: 0;
@@ -1894,7 +2076,7 @@ export default {
 
 .panel-body {
   flex: 1;
-  padding: 16px;
+  padding: 20px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -2061,7 +2243,7 @@ export default {
 }
 
 :deep(.el-button--primary:active) {
-  background: linear-gradient(135deg, #EA580C 0%, #C2410C 100%);
+  background: linear-gradient(135deg, var(--theme-primary-dark, #EA580C) 0%, var(--theme-primary-dark, #C2410C) 100%);
   transform: translateY(0);
   box-shadow: 0 2px 8px rgba(249, 115, 22, 0.2);
 }
@@ -2525,21 +2707,24 @@ export default {
   
   .top-row {
     flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
   }
   
   .filters-section {
+    flex: 0 0 auto;
     width: 100%;
-    height: auto;
-    flex-shrink: 1;
   }
   
   .graph-section {
-    min-height: 300px;
+    min-width: 100%;
+    flex: 1 1 0;
+    min-height: 0;
   }
   
   .bottom-row {
-    min-height: 520px;
-    height: auto;
+    flex: 0 0 40%;
+    min-height: 0;
   }
 }
 
@@ -2671,31 +2856,21 @@ export default {
 </style>
 
 <style>
-/* Global Element Plus Theme Override - Orange */
-:root {
-  --el-color-primary: #F97316;
-  --el-color-primary-light-3: #FB923C;
-  --el-color-primary-light-5: #FDBA74;
-  --el-color-primary-light-7: #FED7AA;
-  --el-color-primary-light-8: #FFEDD5;
-  --el-color-primary-light-9: #FFF7ED;
-  --el-color-primary-dark-2: #EA580C;
-}
-
+/* Global Element Plus Theme Override - Uses CSS variables set by theme system */
 .el-button--primary {
-  background-color: #F97316;
-  border-color: #F97316;
+  background-color: var(--el-color-primary, var(--theme-primary, #F97316));
+  border-color: var(--el-color-primary, var(--theme-primary, #F97316));
 }
 
 .el-button--primary:hover,
 .el-button--primary:focus {
-  background-color: #FB923C;
-  border-color: #FB923C;
+  background-color: var(--el-color-primary-light-3, var(--theme-primary-light, #FB923C));
+  border-color: var(--el-color-primary-light-3, var(--theme-primary-light, #FB923C));
 }
 
 .el-button--primary:active {
-  background-color: #EA580C;
-  border-color: #EA580C;
+  background-color: var(--el-color-primary-dark-2, var(--theme-primary-dark, #EA580C));
+  border-color: var(--el-color-primary-dark-2, var(--theme-primary-dark, #EA580C));
 }
 </style>
 
