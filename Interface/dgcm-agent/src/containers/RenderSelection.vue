@@ -22,7 +22,7 @@
         
      </div>
     <el-dialog title="Upload a new Graph" v-model="isUploading"><UploadZip @new-uploaded="handleNewUploadedGraph"/></el-dialog>
-  </template>
+</template>
 
 <script>
 import UploadZip from './render_selection/UploadZip.vue'
