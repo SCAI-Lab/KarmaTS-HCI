@@ -206,14 +206,14 @@
       </div>
 
               <div class="panel-body">
-          <div v-if="selected.type==='node'">
+          <div v-if="selected.type==='node'" class="editor-panel-slot">
             <NodeEditorTable 
               ref="nodeEditor"
               @save-node="handleSaveNode"
               @cancel-node="handleCancelNode"
             />
           </div>
-          <div v-else-if="selected.type==='edge'">
+          <div v-else-if="selected.type==='edge'" class="editor-panel-slot">
             <EdgeEditorTable 
               ref="edgeEditor"
               :u="selectedEdgeFrom"
@@ -222,7 +222,7 @@
               @cancel-edge="handleCancelEdge"
             />
           </div>
-                <div v-else class="empty-state-panel">
+                <div v-else class="editor-panel-slot empty-state-panel">
                   <el-empty description="Select a node or edge to edit" :image-size="60" />
           </div>
               </div>
@@ -2471,6 +2471,7 @@ export default {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -2537,6 +2538,15 @@ export default {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.editor-panel-slot {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 /* .selected-info removed */
