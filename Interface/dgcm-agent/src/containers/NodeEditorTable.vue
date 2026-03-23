@@ -1,192 +1,233 @@
 <template>
-  <div class="node-editor-table">
-    <!-- Title -->
+  <div ref="editorRoot" class="node-editor-table">
     <div class="editor-title">
       <span class="title-label">Node Information</span>
       <span v-if="nodeName" class="title-value">: {{ nodeName }}</span>
     </div>
-    
-    <!-- Key-Value Table -->
-    <div class="config-table">
-      <div class="table-header">
-        <div class="col-key">Key</div>
-        <div class="col-value">Value</div>
-        <div class="col-actions"></div>
-      </div>
 
-      <!-- Existing Config Rows -->
-      <div v-for="config in activeConfigs" :key="config.key" class="table-row">
-        <div class="col-key">
-          <strong>{{ config.label }}</strong>
-          <span class="key-description">{{ config.description }}</span>
+    <div class="editor-scroll">
+      <div class="config-table">
+        <div class="table-header">
+          <div class="col-key">Key</div>
+          <div class="col-value">Value</div>
+          <div class="col-actions">Actions</div>
         </div>
-        <div class="col-value">
-          <!-- Node Name -->
-          <el-input 
-            v-if="config.key === 'nodeName'"
-            v-model="nodeName"
-            size="small"
-            placeholder="Enter name"/>
-          
-          <!-- Node Type -->
-          <el-radio-group 
-            v-if="config.key === 'nodeType'"
-            v-model="nodeType"
-            size="small">
-            <el-radio label="continuous"/>
-            <el-radio label="categorical"/>
-            <el-radio label="binary"/>
-          </el-radio-group>
 
-          <!-- Typical Range (Continuous) -->
-          <div v-if="config.key === 'typicalRange'" class="typical-range-config">
-            <div class="inline-inputs">
-              <span class="param-label">Min:</span>
-              <el-input-number v-model="typicalRangeMin" size="small" :max="typicalRangeMax" :controls="false" style="width: 100px;"/>
-              <span class="param-label">Max:</span>
-              <el-input-number v-model="typicalRangeMax" size="small" :min="typicalRangeMin" :controls="false" style="width: 100px;"/>
-            </div>
+        <div
+          v-for="config in activeConfigs"
+          :key="config.key"
+          :ref="el => setRowRef(config.key, el)"
+          class="table-row"
+          :class="{ editing: activeEditingKey === config.key }"
+        >
+          <div class="col-key">
+            <strong>{{ config.label }}</strong>
+            <span class="key-description">{{ config.description }}</span>
           </div>
 
-          <!-- Distribution (Continuous) -->
-          <div v-if="config.key === 'distribution'" class="distribution-config">
-            <div class="inline-inputs" style="margin-bottom: 8px;">
-              <span style="font-weight: 500; margin-right: 8px;">Type:</span>
-              <el-select v-model="distributionType" size="small" style="width: 120px;">
-                <el-option label="Normal" value="normal"/>
-                <el-option label="Uniform" value="uniform"/>
-              </el-select>
-            </div>
-            
-            <!-- Normal Distribution Parameters -->
-            <div v-if="distributionType === 'normal'" class="inline-inputs">
-              <span class="param-label">Mean (μ):</span>
-              <el-input-number v-model="distMean" size="small" :controls="false" style="width: 80px;"/>
-              <span class="param-label">Std Dev (σ):</span>
-              <el-input-number v-model="distStdDev" :min="0" size="small" :controls="false" style="width: 80px;"/>
-            </div>
-            
-            <!-- Uniform Distribution Parameters -->
-            <div v-if="distributionType === 'uniform'" class="inline-inputs">
-              <span class="param-label">Min:</span>
-              <el-input-number v-model="distMin" :max="distMax" size="small" :controls="false" style="width: 80px;"/>
-              <span class="param-label">Max:</span>
-              <el-input-number v-model="distMax" :min="distMin" size="small" :controls="false" style="width: 80px;"/>
-            </div>
-          </div>
-
-          <!-- Categorical Values -->
-          <div v-if="config.key === 'categories'" class="category-values">
-            <el-tag
-              v-for="chip in valChips"
-              :key="chip"
-              @close="_remove(chip)"
-              closable
-              size="small"
-              style="margin-right: 6px; margin-bottom: 4px;">
-              {{ chip }}
-            </el-tag>
-            <el-button 
-              @click="showCategoryInput = true" 
-              size="small" 
-              :icon="Plus"
-              v-if="!showCategoryInput">
-              Add Value
-            </el-button>
-            <div v-if="showCategoryInput" style="display: flex; gap: 6px; margin-top: 4px;">
-              <el-input 
-                v-model="newItemInputValue"
+          <div class="col-value">
+            <template v-if="activeEditingKey === config.key">
+              <el-input
+                v-if="config.key === 'nodeName'"
+                v-model="nodeName"
                 size="small"
-                placeholder="New value"
-                @keyup.enter="handleInputConfirm"
-                style="width: 120px;"/>
-              <el-button @click="handleInputConfirm" size="small" type="primary" :icon="Check"/>
-              <el-button @click="showCategoryInput = false; newItemInputValue = ''" size="small" :icon="Close"/>
-            </div>
+                placeholder="Enter name"
+              />
+
+              <el-radio-group
+                v-else-if="config.key === 'nodeType'"
+                v-model="nodeType"
+                size="small"
+              >
+                <el-radio label="continuous">continuous</el-radio>
+                <el-radio label="categorical">categorical</el-radio>
+                <el-radio label="binary">binary</el-radio>
+              </el-radio-group>
+
+              <div v-else-if="config.key === 'typicalRange'" class="typical-range-config">
+                <div class="inline-inputs">
+                  <span class="param-label">Min:</span>
+                  <el-input-number
+                    v-model="typicalRangeMin"
+                    size="small"
+                    :max="typicalRangeMax"
+                    :controls="false"
+                    style="width: 100px;"
+                  />
+                  <span class="param-label">Max:</span>
+                  <el-input-number
+                    v-model="typicalRangeMax"
+                    size="small"
+                    :min="typicalRangeMin"
+                    :controls="false"
+                    style="width: 100px;"
+                  />
+                </div>
+              </div>
+
+              <div v-else-if="config.key === 'distribution'" class="distribution-config">
+                <div class="inline-inputs distribution-type-row">
+                  <span class="param-label strong">Type:</span>
+                  <el-select v-model="distributionType" size="small" style="width: 140px;">
+                    <el-option label="Normal" value="normal" />
+                    <el-option label="Uniform" value="uniform" />
+                  </el-select>
+                </div>
+
+                <div v-if="distributionType === 'normal'" class="inline-inputs">
+                  <span class="param-label">Mean (mu):</span>
+                  <el-input-number v-model="distMean" size="small" :controls="false" style="width: 90px;" />
+                  <span class="param-label">Std Dev (sigma):</span>
+                  <el-input-number v-model="distStdDev" :min="0" size="small" :controls="false" style="width: 90px;" />
+                </div>
+
+                <div v-else class="inline-inputs">
+                  <span class="param-label">Min:</span>
+                  <el-input-number v-model="distMin" :max="distMax" size="small" :controls="false" style="width: 90px;" />
+                  <span class="param-label">Max:</span>
+                  <el-input-number v-model="distMax" :min="distMin" size="small" :controls="false" style="width: 90px;" />
+                </div>
+              </div>
+
+              <div v-else-if="config.key === 'categories'" class="category-values">
+                <div class="tag-list">
+                  <el-tag
+                    v-for="chip in valChips"
+                    :key="chip"
+                    @close="removeCategoryValue(chip)"
+                    closable
+                    size="small"
+                  >
+                    {{ chip }}
+                  </el-tag>
+                </div>
+                <el-button
+                  v-if="!showCategoryInput"
+                  size="small"
+                  type="primary"
+                  text
+                  :icon="Plus"
+                  @click="showCategoryInput = true"
+                >
+                  Add Value
+                </el-button>
+                <div v-if="showCategoryInput" class="category-input-row">
+                  <el-input
+                    v-model="newItemInputValue"
+                    size="small"
+                    placeholder="New value"
+                    @keyup.enter="handleInputConfirm"
+                    style="width: 140px;"
+                  />
+                  <el-button size="small" type="primary" :icon="Check" @click="handleInputConfirm" />
+                  <el-button size="small" :icon="Close" @click="resetCategoryInput" />
+                </div>
+              </div>
+
+              <el-radio-group
+                v-else-if="config.key === 'aggregationMode'"
+                v-model="aggregationMode"
+                size="small"
+              >
+                <el-radio label="sum">Sum</el-radio>
+                <el-radio label="avg">Average</el-radio>
+                <el-radio label="last">Last</el-radio>
+              </el-radio-group>
+
+              <el-input
+                v-else-if="config.key === 'memo'"
+                v-model="memo"
+                type="textarea"
+                :rows="3"
+                resize="none"
+                placeholder="Optional notes..."
+              />
+            </template>
+
+            <template v-else>
+              <div v-if="config.key === 'categories'" class="value-display">
+                <div v-if="valChips.length > 0" class="tag-list">
+                  <el-tag v-for="chip in valChips" :key="chip" size="small">{{ chip }}</el-tag>
+                </div>
+                <span v-else class="value-placeholder">No categories configured</span>
+              </div>
+
+              <div v-else-if="config.key === 'memo'" class="value-display multiline" :class="{ empty: !memo }">
+                {{ memo || 'No memo' }}
+              </div>
+
+              <div v-else class="value-display" :class="{ empty: isConfigEmpty(config.key) }">
+                {{ formatConfigValue(config.key) }}
+              </div>
+            </template>
           </div>
 
-          <!-- Aggregation Mode -->
-          <el-radio-group 
-            v-if="config.key === 'aggregationMode'"
-            v-model="aggregationMode"
-            size="small">
-            <el-radio label="sum">Sum</el-radio>
-            <el-radio label="avg">Average</el-radio>
-            <el-radio label="last">Last</el-radio>
-          </el-radio-group>
+          <div class="col-actions">
+            <template v-if="activeEditingKey === config.key">
+              <el-button size="small" type="primary" @click="saveProperty(config.key)">Save</el-button>
+              <el-button v-if="config.removable" size="small" type="danger" @click="deleteProperty(config.key)">Delete</el-button>
+              <el-button size="small" @click="abortEditing">Abort</el-button>
+            </template>
 
-          <!-- Memo -->
-          <el-input 
-            v-if="config.key === 'memo'"
-            v-model="memo"
-            type="textarea"
-            :rows="2"
-            resize="none"
-            placeholder="Optional notes..."/>
+            <el-button
+              v-else
+              size="small"
+              @click="startEditing(config.key)"
+            >
+              Edit
+            </el-button>
+          </div>
         </div>
-        <div class="col-actions">
-          <el-button 
-            v-if="config.removable"
-            @click="removeConfig(config.key)" 
-            size="small" 
-            :icon="Delete" 
-            circle
-            type="danger"/>
-        </div>
-      </div>
 
-      <!-- Add New Config Row -->
-      <div class="table-row add-row">
-        <div class="col-key">
-          <el-select 
-            v-model="selectedConfigKey" 
-            placeholder="Add Configuration"
-            size="small"
-            style="width: 100%;"
-            @change="confirmAddConfig"
-            clearable>
-            <el-option
-              v-for="option in availableConfigs"
-              :key="option.key"
-              :label="option.label"
-              :value="option.key">
-              <span style="font-weight: 600; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; color: #1F2937;">{{ option.label }}</span>
-              <span style="font-size: 12px; color: #6B7280; margin-left: 8px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;">{{ option.description }}</span>
-            </el-option>
-          </el-select>
+        <div class="table-row add-row">
+          <div class="col-key">
+            <el-select
+              v-model="selectedConfigKey"
+              placeholder="Add Configuration"
+              size="small"
+              style="width: 100%;"
+              @change="confirmAddConfig"
+              clearable
+              :disabled="!!activeEditingKey"
+            >
+              <el-option
+                v-for="option in availableConfigs"
+                :key="option.key"
+                :label="option.label"
+                :value="option.key"
+              >
+                <span class="add-option-label">{{ option.label }}</span>
+                <span class="add-option-desc">{{ option.description }}</span>
+              </el-option>
+            </el-select>
+          </div>
+          <div class="col-value"></div>
+          <div class="col-actions"></div>
         </div>
-        <div class="col-value"></div>
-        <div class="col-actions"></div>
       </div>
     </div>
 
-    <!-- Action Buttons -->
-    <div class="action-bar">
-      <el-button type="primary" @click="save" size="default">Save</el-button>
-      <el-button @click="cancel" size="default">Cancel</el-button>
-    </div>
-
-    <!-- Error Alert -->
-    <el-alert 
+    <el-alert
       v-if="alertShow"
       :title="alertMsg"
       type="error"
       show-icon
       closable
       @close="alertShow = false"
-      style="margin-top: 12px;"/>
+      style="margin-top: 12px;"
+    />
   </div>
 </template>
 
 <script>
 /* eslint-disable no-unused-vars */
-import { Plus, Close, Check, Delete } from '@element-plus/icons-vue'
+import { Plus, Close, Check } from '@element-plus/icons-vue'
 /* eslint-enable no-unused-vars */
 import { ElMessage } from 'element-plus'
 
 export default {
   name: 'NodeEditorTable',
-  
+
   props: {
     dbNode: Object,
     edit_type: String
@@ -194,31 +235,21 @@ export default {
 
   data() {
     return {
-      // Icons
       Plus,
       Close,
       Check,
-      Delete,
-      
-      // Node data
       nodeName: '',
       nodeType: 'continuous',
       valChips: [],
       memo: '',
       aggregationMode: 'sum',
-      
-      // Distribution parameters
       distributionType: 'normal',
       distMean: 0,
       distStdDev: 1,
       distMin: 0,
       distMax: 1,
-      
-      // Typical range
       typicalRangeMin: null,
       typicalRangeMax: null,
-      
-      // UI state
       selectedConfigKey: null,
       showCategoryInput: false,
       newItemInputValue: '',
@@ -226,14 +257,11 @@ export default {
       alertMsg: '',
       internalEditType: 'create',
       originalNodeName: '',
-
-      // Always visible configs
+      activeEditingKey: null,
+      editingSnapshot: null,
+      rowRefs: {},
       defaultConfigs: ['nodeName', 'nodeType'],
-      
-      // Currently active configs
       activeConfigKeys: ['nodeName', 'nodeType'],
-
-      // All available configurations
       allConfigs: [
         { key: 'nodeName', label: 'Node Name', description: 'Unique identifier', removable: false },
         { key: 'nodeType', label: 'Type', description: 'continuous / categorical / binary', removable: false },
@@ -252,17 +280,13 @@ export default {
     },
 
     activeConfigs() {
-      return this.allConfigs.filter(c => this.activeConfigKeys.includes(c.key))
+      return this.allConfigs.filter(config => this.activeConfigKeys.includes(config.key))
     },
 
     availableConfigs() {
-      return this.allConfigs.filter(c => {
-        // Don't show already active configs
-        if (this.activeConfigKeys.includes(c.key)) return false
-        
-        // Check type requirements
-        if (c.requiresType && c.requiresType !== this.nodeType) return false
-        
+      return this.allConfigs.filter(config => {
+        if (this.activeConfigKeys.includes(config.key)) return false
+        if (config.requiresType && config.requiresType !== this.nodeType) return false
         return true
       })
     }
@@ -270,32 +294,37 @@ export default {
 
   watch: {
     nodeType(newType) {
-      // Auto-add type-specific configs
       if (newType === 'continuous' && !this.activeConfigKeys.includes('distribution')) {
         this.activeConfigKeys.push('distribution')
       } else if (newType === 'categorical' && !this.activeConfigKeys.includes('categories')) {
         this.activeConfigKeys.push('categories')
       }
 
-      // Remove incompatible configs
       if (newType !== 'continuous') {
-        const distIndex = this.activeConfigKeys.indexOf('distribution')
-        if (distIndex > -1) this.activeConfigKeys.splice(distIndex, 1)
+        this.activeConfigKeys = this.activeConfigKeys.filter(key => key !== 'distribution' && key !== 'typicalRange')
       }
       if (newType !== 'categorical') {
-        const catIndex = this.activeConfigKeys.indexOf('categories')
-        if (catIndex > -1) this.activeConfigKeys.splice(catIndex, 1)
+        this.activeConfigKeys = this.activeConfigKeys.filter(key => key !== 'categories')
       }
     }
   },
 
   mounted() {
     this.initializeNode()
+    document.addEventListener('mousedown', this.handleDocumentPointerDown, true)
+    document.addEventListener('focusin', this.handleDocumentFocusIn, true)
+    window.addEventListener('blur', this.handleWindowBlur)
+  },
+
+  beforeUnmount() {
+    document.removeEventListener('mousedown', this.handleDocumentPointerDown, true)
+    document.removeEventListener('focusin', this.handleDocumentFocusIn, true)
+    window.removeEventListener('blur', this.handleWindowBlur)
   },
 
   methods: {
-    initializeNode() {
-      const defaults = {
+    getDefaults() {
+      return {
         nodeName: '',
         nodeType: 'continuous',
         distributionType: 'normal',
@@ -308,206 +337,336 @@ export default {
         aggregationMode: 'sum',
         typicalRangeMin: null,
         typicalRangeMax: null
-      }
-
-      if (this.dbNode && Object.keys(this.dbNode).length > 0) {
-        this.nodeName = this.dbNode.id || defaults.nodeName
-        this.originalNodeName = this.dbNode.id || defaults.nodeName
-        this.nodeType = this.dbNode.type || defaults.nodeType
-        this.memo = this.dbNode.memo || defaults.memo
-        this.aggregationMode = this.dbNode.aggregation_mode || defaults.aggregationMode || 'sum'
-        
-        // Load typical range
-        if (this.dbNode.typical_range && Array.isArray(this.dbNode.typical_range) && this.dbNode.typical_range.length >= 2) {
-          this.typicalRangeMin = this.dbNode.typical_range[0]
-          this.typicalRangeMax = this.dbNode.typical_range[1]
-        }
-        
-        // Load distribution data (new format)
-        if (this.dbNode.distribution) {
-          this.distributionType = this.dbNode.distribution.type || defaults.distributionType
-          if (this.distributionType === 'normal') {
-            this.distMean = this.dbNode.distribution.mean ?? defaults.distMean
-            this.distStdDev = this.dbNode.distribution.std_dev ?? defaults.distStdDev
-          } else if (this.distributionType === 'uniform') {
-            this.distMin = this.dbNode.distribution.min ?? defaults.distMin
-            this.distMax = this.dbNode.distribution.max ?? defaults.distMax
-          }
-        } 
-        // Legacy: convert old range/offset format to uniform distribution
-        else if (this.dbNode.range) {
-          this.distributionType = 'uniform'
-          this.distMin = this.dbNode.range[0] + (this.dbNode.offset || 0)
-          this.distMax = this.dbNode.range[1] + (this.dbNode.offset || 0)
-        }
-        
-        this.valChips = this.dbNode.val_encode ? Object.keys(this.dbNode.val_encode) : defaults.valChips
-
-        // Set active configs based on node data
-        this.activeConfigKeys = ['nodeName', 'nodeType']
-        
-        if (this.nodeType === 'continuous') {
-          if (this.typicalRangeMin !== null && this.typicalRangeMax !== null) {
-            this.activeConfigKeys.push('typicalRange')
-          }
-          this.activeConfigKeys.push('distribution')
-        } else if (this.nodeType === 'categorical' && this.valChips.length > 0) {
-          this.activeConfigKeys.push('categories')
-        }
-        
-        if (this.memo) {
-          this.activeConfigKeys.push('memo')
-        }
       }
     },
 
-    // Methods for compatibility with ref-based usage
-    setData(nodeData) {
-      const defaults = {
-        nodeName: '',
-        nodeType: 'continuous',
-        distributionType: 'normal',
-        distMean: 0,
-        distStdDev: 1,
-        distMin: 0,
-        distMax: 1,
-        valChips: [],
-        memo: '',
-        aggregationMode: 'sum',
-        typicalRangeMin: null,
-        typicalRangeMax: null
-      }
+    initializeNode() {
+      this.applyNodeData(this.dbNode || {})
+      this.activeEditingKey = null
+      this.editingSnapshot = null
+    },
 
+    applyNodeData(nodeData) {
+      const defaults = this.getDefaults()
       this.nodeName = nodeData.id || defaults.nodeName
       this.originalNodeName = nodeData.id || defaults.nodeName
       this.nodeType = nodeData.type || defaults.nodeType
       this.memo = nodeData.memo || defaults.memo
-      this.aggregationMode = nodeData.aggregation_mode || defaults.aggregationMode || 'sum'
-      
-      // Load typical range
-      if (nodeData.typical_range && Array.isArray(nodeData.typical_range) && nodeData.typical_range.length >= 2) {
+      this.aggregationMode = nodeData.aggregation_mode || defaults.aggregationMode
+      this.typicalRangeMin = null
+      this.typicalRangeMax = null
+      this.distMean = defaults.distMean
+      this.distStdDev = defaults.distStdDev
+      this.distMin = defaults.distMin
+      this.distMax = defaults.distMax
+      this.distributionType = defaults.distributionType
+      this.valChips = nodeData.val_encode ? Object.keys(nodeData.val_encode) : []
+      this.showCategoryInput = false
+      this.newItemInputValue = ''
+
+      if (Array.isArray(nodeData.typical_range) && nodeData.typical_range.length >= 2) {
         this.typicalRangeMin = nodeData.typical_range[0]
         this.typicalRangeMax = nodeData.typical_range[1]
       }
-      
-      // Load distribution data (new format)
+
       if (nodeData.distribution) {
         this.distributionType = nodeData.distribution.type || defaults.distributionType
         if (this.distributionType === 'normal') {
           this.distMean = nodeData.distribution.mean ?? defaults.distMean
           this.distStdDev = nodeData.distribution.std_dev ?? defaults.distStdDev
-        } else if (this.distributionType === 'uniform') {
+        } else {
           this.distMin = nodeData.distribution.min ?? defaults.distMin
           this.distMax = nodeData.distribution.max ?? defaults.distMax
         }
-      } 
-      // Legacy: convert old range/offset format to uniform distribution
-      else if (nodeData.range) {
+      } else if (nodeData.range) {
         this.distributionType = 'uniform'
         this.distMin = nodeData.range[0] + (nodeData.offset || 0)
         this.distMax = nodeData.range[1] + (nodeData.offset || 0)
       }
-      
-      this.valChips = nodeData.val_encode ? Object.keys(nodeData.val_encode) : defaults.valChips
 
-      // Set active configs based on node data
       this.activeConfigKeys = ['nodeName', 'nodeType']
-      
       if (this.nodeType === 'continuous') {
         if (this.typicalRangeMin !== null && this.typicalRangeMax !== null) {
           this.activeConfigKeys.push('typicalRange')
         }
-        this.activeConfigKeys.push('distribution')
+        if (nodeData.distribution || nodeData.range) {
+          this.activeConfigKeys.push('distribution')
+        }
       } else if (this.nodeType === 'categorical' && this.valChips.length > 0) {
         this.activeConfigKeys.push('categories')
       }
-      
+
+      if (nodeData.aggregation_mode) {
+        this.activeConfigKeys.push('aggregationMode')
+      }
       if (this.memo) {
         this.activeConfigKeys.push('memo')
       }
+
+      this.activeConfigKeys = Array.from(new Set(this.activeConfigKeys))
+    },
+
+    setData(nodeData) {
+      this.applyNodeData(nodeData || {})
+      this.activeEditingKey = null
+      this.editingSnapshot = null
     },
 
     setEditMode(mode) {
       this.internalEditType = mode
     },
 
-    confirmAddConfig() {
-      if (this.selectedConfigKey) {
-        this.activeConfigKeys.push(this.selectedConfigKey)
-        this.selectedConfigKey = null
+    setRowRef(key, element) {
+      if (element) {
+        this.rowRefs[key] = element
+      } else {
+        delete this.rowRefs[key]
       }
     },
 
-    removeConfig(key) {
-      const index = this.activeConfigKeys.indexOf(key)
-      if (index > -1) {
-        this.activeConfigKeys.splice(index, 1)
+    takeSnapshot() {
+      return {
+        nodeName: this.nodeName,
+        nodeType: this.nodeType,
+        valChips: [...this.valChips],
+        memo: this.memo,
+        aggregationMode: this.aggregationMode,
+        distributionType: this.distributionType,
+        distMean: this.distMean,
+        distStdDev: this.distStdDev,
+        distMin: this.distMin,
+        distMax: this.distMax,
+        typicalRangeMin: this.typicalRangeMin,
+        typicalRangeMax: this.typicalRangeMax,
+        activeConfigKeys: [...this.activeConfigKeys]
       }
+    },
+
+    restoreSnapshot(snapshot) {
+      if (!snapshot) return
+      this.nodeName = snapshot.nodeName
+      this.nodeType = snapshot.nodeType
+      this.valChips = [...snapshot.valChips]
+      this.memo = snapshot.memo
+      this.aggregationMode = snapshot.aggregationMode
+      this.distributionType = snapshot.distributionType
+      this.distMean = snapshot.distMean
+      this.distStdDev = snapshot.distStdDev
+      this.distMin = snapshot.distMin
+      this.distMax = snapshot.distMax
+      this.typicalRangeMin = snapshot.typicalRangeMin
+      this.typicalRangeMax = snapshot.typicalRangeMax
+      this.activeConfigKeys = [...snapshot.activeConfigKeys]
+      this.resetCategoryInput()
+    },
+
+    startEditing(key) {
+      if (this.activeEditingKey === key) return
+      if (this.activeEditingKey) {
+        this.abortEditing()
+      }
+      this.alertShow = false
+      this.editingSnapshot = this.takeSnapshot()
+      this.activeEditingKey = key
+    },
+
+    abortEditing() {
+      this.restoreSnapshot(this.editingSnapshot)
+      this.activeEditingKey = null
+      this.editingSnapshot = null
+    },
+
+    isIgnoredFocusTarget(target) {
+      return typeof Element !== 'undefined' &&
+        target instanceof Element &&
+        !!target.closest('.el-popper')
+    },
+
+    handleDocumentPointerDown(event) {
+      if (!this.activeEditingKey) return
+      const activeRow = this.rowRefs[this.activeEditingKey]
+      if (activeRow && activeRow.contains(event.target)) return
+      if (this.isIgnoredFocusTarget(event.target)) return
+      this.abortEditing()
+    },
+
+    handleDocumentFocusIn(event) {
+      if (!this.activeEditingKey) return
+      const activeRow = this.rowRefs[this.activeEditingKey]
+      if (activeRow && activeRow.contains(event.target)) return
+      if (this.isIgnoredFocusTarget(event.target)) return
+      this.abortEditing()
+    },
+
+    handleWindowBlur() {
+      if (!this.activeEditingKey) return
+      this.abortEditing()
+    },
+
+    confirmAddConfig() {
+      if (!this.selectedConfigKey) return
+      if (this.activeEditingKey) {
+        this.abortEditing()
+      }
+      if (!this.activeConfigKeys.includes(this.selectedConfigKey)) {
+        this.activeConfigKeys.push(this.selectedConfigKey)
+      }
+      const nextKey = this.selectedConfigKey
+      this.selectedConfigKey = null
+      this.startEditing(nextKey)
+    },
+
+    resetCategoryInput() {
+      this.showCategoryInput = false
+      this.newItemInputValue = ''
     },
 
     handleInputConfirm() {
-      if (this.newItemInputValue) {
-        if (!this.valChips.includes(this.newItemInputValue)) {
-          this.valChips.push(this.newItemInputValue)
-          this.newItemInputValue = ''
-        } else {
-          ElMessage.error('Duplicate value')
-        }
+      if (!this.newItemInputValue) return
+      if (this.valChips.includes(this.newItemInputValue)) {
+        ElMessage.error('Duplicate value')
+        return
       }
+      this.valChips.push(this.newItemInputValue)
+      this.newItemInputValue = ''
       this.showCategoryInput = false
     },
 
-    _remove(item) {
-      this.valChips.splice(this.valChips.indexOf(item), 1)
+    removeCategoryValue(item) {
+      this.valChips = this.valChips.filter(chip => chip !== item)
     },
 
-    save() {
-      // Validation
-      if (this.nodeName === '') {
-        this.alertMsg = 'Node name cannot be empty'
+    isConfigEmpty(key) {
+      if (key === 'nodeName') return !this.nodeName
+      if (key === 'typicalRange') return this.typicalRangeMin === null || this.typicalRangeMax === null
+      if (key === 'distribution') return false
+      if (key === 'categories') return this.valChips.length === 0
+      if (key === 'aggregationMode') return !this.aggregationMode
+      if (key === 'memo') return !this.memo
+      return false
+    },
+
+    formatConfigValue(key) {
+      if (key === 'nodeName') return this.nodeName || 'Unnamed node'
+      if (key === 'nodeType') return this.nodeType || 'continuous'
+      if (key === 'typicalRange') {
+        return this.typicalRangeMin !== null && this.typicalRangeMax !== null
+          ? `${this.typicalRangeMin} to ${this.typicalRangeMax}`
+          : 'Range not set'
+      }
+      if (key === 'distribution') {
+        if (this.distributionType === 'normal') {
+          return `Normal: mu=${this.distMean}, sigma=${this.distStdDev}`
+        }
+        return `Uniform: ${this.distMin} to ${this.distMax}`
+      }
+      if (key === 'aggregationMode') return this.aggregationMode || 'Aggregation not set'
+      if (key === 'memo') return this.memo || 'No memo'
+      return ''
+    },
+
+    clearPropertyValue(key) {
+      const defaults = this.getDefaults()
+      if (key === 'aggregationMode') this.aggregationMode = defaults.aggregationMode
+      if (key === 'typicalRange') {
+        this.typicalRangeMin = null
+        this.typicalRangeMax = null
+      }
+      if (key === 'distribution') {
+        this.distributionType = defaults.distributionType
+        this.distMean = defaults.distMean
+        this.distStdDev = defaults.distStdDev
+        this.distMin = defaults.distMin
+        this.distMax = defaults.distMax
+      }
+      if (key === 'categories') {
+        this.valChips = []
+        this.resetCategoryInput()
+      }
+      if (key === 'memo') this.memo = ''
+    },
+
+    validateProperty(key) {
+      this.alertShow = false
+      if (!this.nodeName) {
+        this.alertMsg = key === 'nodeName' ? 'Node name cannot be empty' : 'Set Node Name before saving other properties'
         this.alertShow = true
-        return
+        return false
+      }
+      return true
+    },
+
+    buildAttr() {
+      const attr = {
+        type: this.nodeType
       }
 
-      const attr = {
-        type: this.nodeType,
-        memo: this.memo,
-        aggregation_mode: this.aggregationMode
+      if (this.activeConfigKeys.includes('memo') && this.memo) {
+        attr.memo = this.memo
+      }
+      if (this.activeConfigKeys.includes('aggregationMode')) {
+        attr.aggregation_mode = this.aggregationMode
       }
 
       if (this.nodeType === 'continuous') {
-        if (this.typicalRangeMin !== null && this.typicalRangeMax !== null) {
+        if (
+          this.activeConfigKeys.includes('typicalRange') &&
+          this.typicalRangeMin !== null &&
+          this.typicalRangeMax !== null
+        ) {
           attr.typical_range = [this.typicalRangeMin, this.typicalRangeMax]
         }
-        
-        attr.distribution = {
-          type: this.distributionType
-        }
-        
-        if (this.distributionType === 'normal') {
-          attr.distribution.mean = this.distMean
-          attr.distribution.std_dev = this.distStdDev
-        } else if (this.distributionType === 'uniform') {
-          attr.distribution.min = this.distMin
-          attr.distribution.max = this.distMax
+
+        if (this.activeConfigKeys.includes('distribution')) {
+          attr.distribution = { type: this.distributionType }
+          if (this.distributionType === 'normal') {
+            attr.distribution.mean = this.distMean
+            attr.distribution.std_dev = this.distStdDev
+          } else {
+            attr.distribution.min = this.distMin
+            attr.distribution.max = this.distMax
+          }
         }
       }
-      if (this.nodeType === 'categorical') {
+
+      if (this.nodeType === 'categorical' && this.activeConfigKeys.includes('categories')) {
         const encode = {}
-        this.valChips.forEach((chip, idx) => {
-          encode[chip] = idx
+        this.valChips.forEach((chip, index) => {
+          encode[chip] = index
         })
         attr.val_encode = encode
       }
 
+      return attr
+    },
+
+    emitSave() {
       this.$emit('save-node', {
         edit_type: this.currentEditType,
         data: {
           oldNodeName: this.originalNodeName,
           nodeName: this.nodeName,
-          attr: attr
+          attr: this.buildAttr()
         }
       })
+    },
+
+    saveProperty(key) {
+      if (!this.validateProperty(key)) return
+      this.activeEditingKey = null
+      this.editingSnapshot = null
+      this.emitSave()
+    },
+
+    deleteProperty(key) {
+      if (!this.activeConfigKeys.includes(key)) return
+      this.clearPropertyValue(key)
+      this.activeConfigKeys = this.activeConfigKeys.filter(configKey => configKey !== key)
+      this.activeEditingKey = null
+      this.editingSnapshot = null
+      if (this.currentEditType !== 'add') {
+        this.emitSave()
+      }
     },
 
     cancel() {
@@ -519,12 +678,22 @@ export default {
 
 <style scoped>
 .node-editor-table {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   padding: 12px;
   background: white;
   border-radius: 8px;
 }
 
-/* Title */
+.editor-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
 .editor-title {
   margin-bottom: 16px;
   font-size: 16px;
@@ -541,20 +710,18 @@ export default {
   font-weight: 700;
 }
 
-/* Table Structure */
 .config-table {
   border: 1px solid #E4E9ED;
   border-radius: 6px;
   overflow: hidden;
-  margin-bottom: 12px;
-  max-width: 800px;
+  max-width: 100%;
   margin-left: auto;
   margin-right: auto;
 }
 
 .table-header {
   display: grid;
-  grid-template-columns: 200px 1fr 50px;
+  grid-template-columns: minmax(160px, 200px) 1fr minmax(170px, 210px);
   background: linear-gradient(135deg, #F8FAFB 0%, #F1F4F7 100%);
   border-bottom: 2px solid #0066B3;
   padding: 8px 12px;
@@ -563,11 +730,14 @@ export default {
   color: #4A5966;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
 }
 
 .table-row {
   display: grid;
-  grid-template-columns: 200px 1fr 50px;
+  grid-template-columns: minmax(160px, 200px) 1fr minmax(170px, 210px);
   padding: 10px 12px;
   border-bottom: 1px solid #E4E9ED;
   align-items: center;
@@ -580,6 +750,10 @@ export default {
 
 .table-row:hover {
   background: #F8FAFB;
+}
+
+.table-row.editing {
+  background: #FFF7ED;
 }
 
 .col-key {
@@ -600,83 +774,36 @@ export default {
 }
 
 .col-value {
+  min-width: 0;
   padding: 0 12px;
 }
 
 .col-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.col-full {
-  grid-column: 1 / -1;
-  cursor: pointer;
-}
-
-/* Add Row */
-.add-row {
-  background: transparent;
-  border-bottom: none;
-}
-
-.add-row:hover {
-  background: #F8FAFB;
-}
-
-/* Select dropdown font consistency */
-.add-row :deep(.el-select) {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
-}
-
-.add-row :deep(.el-select .el-input__inner) {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
-  font-size: 13px;
-  background-color: #F97316;
-  color: #FFFFFF;
-  border-color: #F97316;
-}
-
-.add-row :deep(.el-select .el-input__inner::placeholder) {
-  color: rgba(255, 255, 255, 0.8);
-}
-
-.add-row :deep(.el-select .el-input__suffix .el-input__suffix-inner .el-select__caret) {
-  color: #FFFFFF;
-}
-
-.add-row :deep(.el-select:hover .el-input__inner) {
-  border-color: #FB923C;
-  background-color: #FB923C;
-}
-
-.add-row :deep(.el-select.is-focus .el-input__inner) {
-  border-color: #F97316;
-  background-color: #F97316;
-}
-
-/* Dropdown options styling */
-.add-row :deep(.el-select-dropdown) {
-  background-color: #FFFFFF;
-  border: 1px solid #E5E7EB;
-}
-
-.add-row :deep(.el-select-dropdown .el-select-dropdown__item) {
-  background-color: #FFFFFF;
+.value-display {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
   color: #1F2937;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
-.add-row :deep(.el-select-dropdown .el-select-dropdown__item:hover) {
-  background-color: #F3F4F6;
-  color: var(--theme-primary, #F97316);
+.value-display.multiline {
+  white-space: pre-wrap;
+  align-items: flex-start;
 }
 
-.add-row :deep(.el-select-dropdown .el-select-dropdown__item.selected) {
-  background-color: var(--theme-primary-lightest, #FFF7ED);
-  color: var(--theme-primary-dark, #EA580C);
-  font-weight: 600;
+.value-display.empty,
+.value-placeholder {
+  color: #9CA3AF;
 }
 
-/* Inline Inputs */
 .inline-inputs {
   display: flex;
   align-items: center;
@@ -684,52 +811,54 @@ export default {
   flex-wrap: wrap;
 }
 
-.inline-inputs span {
-  font-size: 12px;
-  color: #687783;
-}
-
-.inline-inputs span.muted {
-  color: #9BA6B0;
-  font-weight: 600;
-  margin-left: 8px;
-}
-
-/* Distribution Config */
-.distribution-config {
+.distribution-config,
+.category-values {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
+.distribution-type-row .strong {
+  font-weight: 600;
+}
+
 .param-label {
-  font-size: 13px;
-  color: #4A5568;
-  font-weight: 500;
-  min-width: 85px;
+  font-size: 12px;
+  color: #4B5563;
+  white-space: nowrap;
 }
 
-/* Category Values */
-.category-values {
+.category-input-row {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
 }
 
-/* Action Bar */
-.action-bar {
+.tag-list {
   display: flex;
-  gap: 8px;
-  justify-content: center;
-  padding-top: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
-/* Responsive */
-@media (max-width: 1200px) {
-  .table-header,
-  .table-row {
-    grid-template-columns: 180px 1fr 50px;
-  }
+.add-row {
+  background: transparent;
+}
+
+.add-row:hover {
+  background: #F8FAFB;
+}
+
+.add-option-label {
+  font-weight: 600;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  color: #1F2937;
+}
+
+.add-option-desc {
+  font-size: 12px;
+  color: #6B7280;
+  margin-left: 8px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
 }
 </style>

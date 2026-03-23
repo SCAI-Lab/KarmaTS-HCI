@@ -1258,6 +1258,12 @@ export default {
       this.selected = { type: 'node', id: nodeId }
       this.activePanel = 'editor'
       this.$nextTick(() => {
+        if (this.network) {
+          const selectedNodeIds = this.network.getSelectedNodes()
+          if (selectedNodeIds.length !== 1 || selectedNodeIds[0] !== nodeId) {
+            this.network.selectNodes([nodeId])
+          }
+        }
         const nodeData = this.nodesDS.get(nodeId)
         if (this.$refs.nodeEditor) {
           this.$refs.nodeEditor.setData(nodeData)
@@ -1271,6 +1277,12 @@ export default {
       this.selected = { type: 'edge', id: edgeId }
       this.activePanel = 'editor'
       this.$nextTick(() => {
+        if (this.network) {
+          const selectedEdgeIds = this.network.getSelectedEdges()
+          if (selectedEdgeIds.length !== 1 || selectedEdgeIds[0] !== edgeId) {
+            this.network.selectEdges([edgeId])
+          }
+        }
         const edgeData = this.edgesDS.get(edgeId)
         if (edgeData && this.$refs.edgeEditor) {
           const fromNode = this.nodesDS.get(edgeData.from)
@@ -1297,6 +1309,7 @@ export default {
       const nodeId = data.nodeName
       const oldNodeName = data.oldNodeName || this.selected.id
       const record = this.buildNodeRecord(nodeId, data.attr)
+      const selectedNodeId = nodeId
 
       if (edit_type === 'add') {
         if (this.nodesDS.get(nodeId)) {
@@ -1309,6 +1322,7 @@ export default {
         } else {
           this.nodesDS.add(record)
         }
+        this.pendingGraphAction = null
 
         this.$message.success(`Node "${nodeId}" added successfully`)
       } else if (edit_type === 'edit') {
@@ -1360,7 +1374,7 @@ export default {
 
       this.hasUnsavedChanges = true
       this.refreshDerivedState(true)
-      this.clearSelectionState()
+      this.handleNodeSelection(selectedNodeId)
     },
 
     handleCancelNode() {
@@ -1376,6 +1390,7 @@ export default {
       const { edit_type, data } = payload
       const record = this.buildEdgeRecord(data)
       const oldEdgeId = data.oldEdgeId || this.selected.id
+      const selectedEdgeId = record.id
 
       if (edit_type === 'add') {
         if (this.edgesDS.get(record.id)) {
@@ -1388,6 +1403,7 @@ export default {
         } else {
           this.edgesDS.add(record)
         }
+        this.pendingGraphAction = null
         this.$message.success(`Edge "${record.from} → ${record.to}" added successfully`)
       } else if (edit_type === 'edit') {
         if (oldEdgeId !== record.id && this.edgesDS.get(record.id)) {
@@ -1414,7 +1430,7 @@ export default {
 
       this.hasUnsavedChanges = true
       this.refreshDerivedState(true)
-      this.clearSelectionState()
+      this.handleEdgeSelection(selectedEdgeId)
     },
 
     handleCancelEdge() {
