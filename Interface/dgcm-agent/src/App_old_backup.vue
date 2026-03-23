@@ -353,15 +353,11 @@
 import { Network, DataSet, DataView } from 'vis-network/standalone/umd/vis-network'
 import Plotly from 'plotly.js/dist/plotly'
 import apiClient from '@/axiosConfig.js'
-import NodeEditor from '@/containers/NodeEditor.vue'
-import EdgeEditor from '@/containers/EdgeEditor.vue'
 import AlgorithmComparison from '@/containers/AlgorithmComparison.vue'
 
 export default {
   name: 'App',
   components: {
-    NodeEditor,
-    EdgeEditor,
     AlgorithmComparison
   },
   data() {

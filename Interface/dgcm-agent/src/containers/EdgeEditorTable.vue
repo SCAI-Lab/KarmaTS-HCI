@@ -267,6 +267,8 @@ export default {
       internalEditType: 'create',
       internalU: '',
       internalV: '',
+      originalEdgeId: '',
+      originalLag: 0,
 
       // UI state
       selectedConfigKey: null,
@@ -368,6 +370,8 @@ export default {
   methods: {
     initializeEdge() {
       if (this.dbEdge && Object.keys(this.dbEdge).length > 0) {
+        this.originalEdgeId = this.dbEdge.id || ''
+        this.originalLag = this.dbEdge.lag || 0
         this.lag = this.dbEdge.lag || 0
         this.input_len = this.dbEdge.input_len || 1
         this.scaleSign = this.dbEdge.scale_sign || '+'
@@ -435,6 +439,9 @@ export default {
         this.internalV = edgeData.to
       }
 
+      this.originalEdgeId = edgeData.id || ''
+      this.originalLag = edgeData.lag || 0
+
       // Initialize with the data
       this.lag = edgeData.lag || 0
       this.input_len = edgeData.input_len || 1
@@ -499,9 +506,13 @@ export default {
 
     save() {
       const data = {
+        from: this.currentU,
+        to: this.currentV,
         lag: this.lag,
         input_len: this.input_len,
-        memo: this.memo
+        memo: this.memo,
+        oldEdgeId: this.originalEdgeId,
+        old_lag: this.originalLag
       }
 
       if (this.vCon) {
@@ -806,4 +817,3 @@ export default {
   font-size: 13px !important;
 }
 </style>
-

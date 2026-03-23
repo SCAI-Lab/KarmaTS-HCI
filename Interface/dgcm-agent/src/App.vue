@@ -101,12 +101,15 @@
                   Graph
                 </h2>
                 <el-tag v-if="selectedGraph" type="info" size="small">{{ selectedGraph }}</el-tag>
+                <el-tag v-if="graphMeta.is_placeholder" type="warning" size="small">
+                  {{ graphMeta.placeholder_label || 'Placeholder' }}
+                </el-tag>
               </div>
               <div class="header-actions">
                 <el-switch v-model="editMode" active-text="Edit" inactive-text="View" size="small" />
                 <el-button @click="openLoadDialog" size="small" :icon="FolderOpened">Load</el-button>
-                <el-button @click="alertTodo('Create new graph')" size="small" :icon="Plus">New</el-button>
-                <el-button type="primary" size="small" :disabled="!hasUnsavedChanges" @click="alertTodo('Save changes API / Export')">
+                <el-button @click="createNewGraph" size="small" :icon="Plus">New</el-button>
+                <el-button type="primary" size="small" :disabled="!hasUnsavedChanges" @click="saveCurrentGraph">
                   <el-icon><Upload /></el-icon>
                   Save
                 </el-button>
@@ -240,6 +243,13 @@
     </div>
 
               <div class="panel-body">
+                <el-alert
+                  v-if="simulationBridgeMeta.is_placeholder"
+                  :title="simulationBridgeMeta.message"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                  style="margin-bottom: 12px;" />
                 <div ref="plotContainer" class="plot-container-panel"></div>
                 <div v-if="simulationCompleted" style="margin-top: 8px;">
                   <el-card shadow="never" body-style="padding: 4px 6px;">
@@ -268,6 +278,13 @@
               </div>
               
               <div class="panel-body">
+                <el-alert
+                  v-if="activeDiscoveryBridgeMeta.is_placeholder"
+                  :title="activeDiscoveryBridgeMeta.message"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                  style="margin-bottom: 12px;" />
                 <div v-if="Object.keys(discoveryResultsByAlgorithm).length > 0">
                   <el-collapse v-model="activeAlgoAccordion" accordion>
                     <el-collapse-item 
@@ -328,6 +345,13 @@
               </div>
               
               <div class="panel-body">
+                <el-alert
+                  v-if="graphMeta.is_placeholder && graphMeta.placeholder_message"
+                  :title="graphMeta.placeholder_message"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                  style="margin-bottom: 12px;" />
                 <div class="stats-grid-compact">
                   <div class="stat-card-compact">
                     <div class="stat-icon-compact" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
@@ -362,6 +386,7 @@
 
                 <el-descriptions :column="1" border style="margin-top: 16px;" size="small">
                   <el-descriptions-item label="Current Graph">{{ selectedGraph || 'None' }}</el-descriptions-item>
+                  <el-descriptions-item label="Graph Source">{{ graphMeta.source || 'unknown' }}</el-descriptions-item>
                   <el-descriptions-item label="Edit Mode">
                     <el-tag :type="editMode ? 'success' : 'info'" size="small">{{ editMode ? 'Enabled' : 'Disabled' }}</el-tag>
                   </el-descriptions-item>
@@ -440,14 +465,30 @@
 import { markRaw } from 'vue'
 import { Network, DataSet, DataView } from 'vis-network/standalone/umd/vis-network'
 import Plotly from 'plotly.js/dist/plotly'
-import apiClient from '@/axiosConfig.js'
 import NodeEditorTable from '@/containers/NodeEditorTable.vue'
 import EdgeEditorTable from '@/containers/EdgeEditorTable.vue'
 import ThemeSelector from '@/components/ThemeSelector.vue'
 import { useTheme } from '@/composables/useTheme'
-// AlgorithmComparison removed from this panel's layout
-import { getDiscoveryResults, runDiscoveryAlgorithm, mockDiscoveryResults } from '@/mocks/discoveryResults.js'
+import {
+  DEFAULT_DISCOVERY_ALGORITHMS,
+  createGraph,
+  getDiscoveryResults,
+  listGraphs,
+  loadGraph,
+  runDiscovery,
+  saveGraph,
+  simulateGraph,
+  uploadGraph
+} from '@/api/teamABridge.js'
+import {
+  buildGraphPayload,
+  deriveNodeRange,
+  enrichEdgeWithNodeContext,
+  makeStandardEdgeId
+} from '@/utils/graphSnapshot.js'
 import { 
+  Plus,
+  VideoPlay,
   Expand, 
   Fold, 
   FolderOpened,
@@ -477,6 +518,8 @@ export default {
   data() {
     return {
       // Icons
+      Plus,
+      VideoPlay,
       Expand,
       Fold,
       FolderOpened,
@@ -530,11 +573,19 @@ export default {
       selected: { type: null, id: null },
       selectedEdgeFrom: '',
       selectedEdgeTo: '',
+      pendingGraphAction: null,
 
       // toolbar
       editMode: true,
       hasUnsavedChanges: false,
       statusText: '',
+      graphMeta: {
+        graph_name: '',
+        source: '',
+        is_placeholder: false,
+        placeholder_label: null,
+        placeholder_message: null
+      },
 
       // load dialog
       loadDialogVisible: false,
@@ -545,9 +596,10 @@ export default {
       // simulate
       simLength: 100,
       simulationCompleted: false,
+      simulationBridgeMeta: {},
 
       // discovery toolbar
-      availableAlgorithms: Object.keys(mockDiscoveryResults || {}),
+      availableAlgorithms: [...DEFAULT_DISCOVERY_ALGORITHMS],
       selectedAlgorithm: '',
       isDiscoveryRunning: false,
       minDiscoveryConfidence: 0.5,
@@ -557,6 +609,8 @@ export default {
       integratedEdgeIds: new Set(), // Track integrated edges for reactivity
       discoveryResultsByAlgorithm: {}, // algo -> results
       activeAlgoAccordion: '',
+      discoveryBridgeMetaByAlgorithm: {},
+      discoveryJobByAlgorithm: {},
     }
   },
   computed: {
@@ -565,6 +619,17 @@ export default {
     },
     useLagCheckboxes() {
       return this.uniqueLags.length > 0 && this.uniqueLags.length <= 6
+    },
+    activeDiscoveryBridgeMeta() {
+      if (this.activeAlgoAccordion && this.discoveryBridgeMetaByAlgorithm[this.activeAlgoAccordion]) {
+        return this.discoveryBridgeMetaByAlgorithm[this.activeAlgoAccordion]
+      }
+
+      if (this.lastDiscoveryResults?.algorithm) {
+        return this.discoveryBridgeMetaByAlgorithm[this.lastDiscoveryResults.algorithm] || this.lastDiscoveryResults.bridge_meta || {}
+      }
+
+      return {}
     },
     discoveryTableRows() { // legacy, not used now
       if (!this.lastDiscoveryResults || !Array.isArray(this.lastDiscoveryResults.edges)) return []
@@ -660,9 +725,220 @@ export default {
       this.$alert(msg + ' — TODO', 'Not implemented', { confirmButtonText: 'OK' })
     },
 
+    serializeTitle(payload) {
+      try {
+        return JSON.stringify(payload)
+      } catch (error) {
+        return String(payload)
+      }
+    },
+
+    buildNodeRecord(nodeName, attr = {}) {
+      const record = {
+        ...attr,
+        id: nodeName,
+        label: nodeName,
+        shape: attr.shape || 'circle',
+        mass: attr.mass ?? 0.5
+      }
+
+      if (record.type === 'continuous' && !record.range) {
+        record.range = deriveNodeRange(record)
+      }
+
+      record.title = this.serializeTitle({
+        ...record,
+        title: undefined
+      })
+      return record
+    },
+
+    buildEdgeId(edgeData) {
+      if (edgeData.source_algorithm) {
+        return this.buildAlgorithmEdgeId(edgeData, edgeData.source_algorithm)
+      }
+      return makeStandardEdgeId(edgeData.from, edgeData.to, edgeData.lag)
+    },
+
+    buildEdgeRecord(edgeData) {
+      const fallbackOldId = edgeData.oldEdgeId || edgeData.id
+      const fallbackExperts = (fallbackOldId && this.edgeExpertMap[fallbackOldId]) || edgeData.experts || []
+      const fallbackConfidence = fallbackOldId ? this.edgeConfidenceMap[fallbackOldId] : edgeData.confidence
+      const edgePayload = { ...edgeData }
+      delete edgePayload.oldEdgeId
+      delete edgePayload.old_lag
+      const record = {
+        ...edgePayload,
+        id: edgeData.id || this.buildEdgeId(edgeData),
+        arrows: edgeData.arrows || 'to',
+        label: edgeData.label || `lag ${edgeData.lag}`,
+        experts: fallbackExperts,
+        confidence: typeof edgeData.confidence === 'number' ? edgeData.confidence : fallbackConfidence
+      }
+      const fromNode = this.nodesDS?.get(record.from)
+      const toNode = this.nodesDS?.get(record.to)
+      const enriched = enrichEdgeWithNodeContext(record, fromNode, toNode)
+      enriched.title = this.serializeTitle({
+        ...enriched,
+        title: undefined
+      })
+      return enriched
+    },
+
+    buildCurrentGraphPayload() {
+      return buildGraphPayload({
+        graphName: this.selectedGraph,
+        nodes: this.nodesDS ? this.nodesDS.get() : [],
+        edges: this.edgesDS ? this.edgesDS.get() : [],
+        graphMeta: this.graphMeta,
+        edgeExpertMap: this.edgeExpertMap,
+        edgeConfidenceMap: this.edgeConfidenceMap
+      })
+    },
+
+    applyLoadedGraphPackage(pkg) {
+      const nodes = (pkg?.graph?.nodes || []).map(node => this.buildNodeRecord(node.id || node.label, node))
+      this.nodesDS = markRaw(new DataSet(nodes))
+
+      this.edgeExpertMap = { ...(pkg?.edge_expert_map || {}) }
+      this.edgeConfidenceMap = { ...(pkg?.edge_confidence_map || {}) }
+
+      const edges = (pkg?.graph?.edges || []).map(edge => {
+        const prepared = this.buildEdgeRecord(edge)
+        if (!(prepared.id in this.edgeExpertMap) && Array.isArray(prepared.experts)) {
+          this.edgeExpertMap[prepared.id] = [...prepared.experts]
+        }
+        if (!(prepared.id in this.edgeConfidenceMap) && typeof prepared.confidence === 'number') {
+          this.edgeConfidenceMap[prepared.id] = prepared.confidence
+        }
+        return prepared
+      })
+      this.edgesDS = markRaw(new DataSet(edges))
+
+      this.graphMeta = {
+        graph_name: pkg?.meta?.graph_name || this.selectedGraph,
+        source: pkg?.meta?.source || 'team_a_unknown',
+        is_placeholder: !!pkg?.meta?.is_placeholder,
+        placeholder_label: pkg?.meta?.placeholder_label || null,
+        placeholder_message: pkg?.meta?.placeholder_message || null,
+        ...pkg?.meta
+      }
+      this.selectedGraph = this.graphMeta.graph_name || this.selectedGraph
+      this.simulationBridgeMeta = {}
+      this.discoveryResultsByAlgorithm = {}
+      this.discoveryBridgeMetaByAlgorithm = {}
+      this.discoveryJobByAlgorithm = {}
+      this.lastDiscoveryResults = null
+      this.showResultsAvailable = false
+      this.integratedEdgeIds = new Set()
+      this.pendingGraphAction = null
+      this.selected = { type: null, id: null }
+      this.selectedEdgeFrom = ''
+      this.selectedEdgeTo = ''
+      this.refreshDerivedState(true)
+      this.renderNetwork()
+    },
+
+    refreshDerivedState(resetLagSelection = false) {
+      const edgeList = this.edgesDS ? this.edgesDS.get() : []
+      const uniqueLags = Array.from(new Set(edgeList.map(edge => edge.lag))).sort((a, b) => a - b)
+      this.lags = [...uniqueLags]
+
+      if (uniqueLags.length > 0) {
+        this.minLag = Math.min(...uniqueLags)
+        this.maxLag = Math.max(...uniqueLags)
+        this.lagRange = [this.minLag, this.maxLag]
+      } else {
+        this.minLag = 0
+        this.maxLag = 0
+        this.lagRange = [0, 0]
+      }
+
+      if (resetLagSelection || this.lagSelectedSet.length === 0) {
+        this.lagSelectedSet = [...uniqueLags]
+      } else {
+        const nextSelection = this.lagSelectedSet.filter(lag => uniqueLags.includes(lag))
+        this.lagSelectedSet = nextSelection.length > 0 ? nextSelection : [...uniqueLags]
+      }
+
+      const expertSet = new Set(['Virtual Expert A', 'Virtual Expert B', 'Virtual Expert C'])
+      Object.values(this.edgeExpertMap).forEach(experts => {
+        if (Array.isArray(experts)) {
+          experts.forEach(expert => expertSet.add(expert))
+        }
+      })
+      this.expertOptions = Array.from(expertSet)
+      this.selectedExperts = this.selectedExperts.filter(expert => expertSet.has(expert))
+      if (this.selectedExperts.length === 0) {
+        this.selectedExperts = [...this.expertOptions]
+      }
+
+      this.confidenceRange = [0, 1]
+      if (this.edgesDS) {
+        this.applyLagFilter()
+      }
+    },
+
+    transferEdgeMetadata(oldEdgeId, newEdgeId) {
+      if (!oldEdgeId || oldEdgeId === newEdgeId) return
+
+      if (oldEdgeId in this.edgeExpertMap) {
+        this.edgeExpertMap[newEdgeId] = [...this.edgeExpertMap[oldEdgeId]]
+        delete this.edgeExpertMap[oldEdgeId]
+      }
+
+      if (oldEdgeId in this.edgeConfidenceMap) {
+        this.edgeConfidenceMap[newEdgeId] = this.edgeConfidenceMap[oldEdgeId]
+        delete this.edgeConfidenceMap[oldEdgeId]
+      }
+
+      if (this.integratedEdgeIds.has(oldEdgeId)) {
+        this.integratedEdgeIds.delete(oldEdgeId)
+        this.integratedEdgeIds.add(newEdgeId)
+      }
+    },
+
+    clearSelectionState() {
+      if (this.network) {
+        this.network.unselectAll()
+      }
+      this.selected = { type: null, id: null }
+      this.selectedEdgeFrom = ''
+      this.selectedEdgeTo = ''
+      this.pendingGraphAction = null
+    },
+
+    async createNewGraph() {
+      try {
+        const suggestedName = `graph-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`
+        const { value } = await this.$prompt('Enter a graph name', 'Create New Graph', {
+          confirmButtonText: 'Create',
+          cancelButtonText: 'Cancel',
+          inputValue: suggestedName
+        })
+
+        const response = await createGraph(value)
+        this.applyLoadedGraphPackage(response.data)
+        this.hasUnsavedChanges = false
+        this.editMode = true
+        this.activePanel = 'editor'
+        this.loadDialogVisible = false
+        if (!this.availableGraphs.includes(this.selectedGraph)) {
+          this.availableGraphs.push(this.selectedGraph)
+          this.availableGraphs.sort()
+        }
+        this.$message.success(`Created graph "${this.selectedGraph}"`)
+      } catch (error) {
+        if (error !== 'cancel' && error !== 'close') {
+          console.error(error)
+          this.$message.error('Failed to create graph')
+        }
+      }
+    },
+
     openLoadDialog() {
       this.loadDialogVisible = true
-      apiClient.post('/all_graphs').then(res => {
+      listGraphs().then(res => {
         this.availableGraphs = res.data || []
       }).catch(err => {
         console.error('Error fetching graphs:', err)
@@ -671,59 +947,40 @@ export default {
     },
 
     loadSelected() {
-      apiClient.post('/load_graph', { graph_name: this.selectedGraph }).then(res => {
-        const pkg = res.data
-        // Mark DataSets as non-reactive to prevent Vue proxy issues
-        this.nodesDS = markRaw(new DataSet(pkg.graph.nodes))
-        this.edgesDS = markRaw(new DataSet(pkg.graph.edges))
-        this.lags = pkg.lags || []
-        if (this.lags.length > 0) {
-          this.minLag = Math.min(...this.lags)
-          this.maxLag = Math.max(...this.lags)
-          this.lagRange = [this.minLag, this.maxLag]
-          this.lagSelectedSet = Array.from(new Set(this.lags)).sort((a,b)=>a-b)
-        } else {
-          this.minLag = 0; this.maxLag = 0; this.lagRange = [0, 0]
-          this.lagSelectedSet = []
-        }
-
-        // Populate mock expert/confidence data per edge
-        this.edgeExpertMap = {}
-        this.edgeConfidenceMap = {}
-        const expertPool = this.expertOptions
-        const edges = pkg.graph.edges || []
-        edges.forEach(e => {
-          const id = e.id || `${e.from}_${e.to}_${e.lag}`
-          // Assign 1-2 random experts
-          const assigned = []
-          expertPool.forEach(ex => { if (Math.random() > 0.5) assigned.push(ex) })
-          if (assigned.length === 0) assigned.push(expertPool[Math.floor(Math.random()*expertPool.length)])
-          this.edgeExpertMap[id] = assigned
-          // Confidence 0-1 mock
-          this.edgeConfidenceMap[id] = Math.round((0.4 + Math.random()*0.6) * 100) / 100
-        })
-        this.selectedExperts = [...this.expertOptions]
-        this.confidenceRange = [0, 1]
-
+      loadGraph(this.selectedGraph).then(res => {
+        this.applyLoadedGraphPackage(res.data)
+        this.hasUnsavedChanges = false
         this.editMode = false
-        this.renderNetwork()
         this.loadDialogVisible = false
-        this.$message.success(`Graph "${this.selectedGraph}" loaded successfully`)
+        if (this.graphMeta.is_placeholder) {
+          this.$message.warning(this.graphMeta.placeholder_message || `Graph "${this.selectedGraph}" loaded with Team A placeholder data`)
+        } else {
+          this.$message.success(`Graph "${this.selectedGraph}" loaded successfully`)
+        }
+      }).catch(error => {
+        console.error(error)
+        this.$message.error('Failed to load graph')
       })
     },
 
     handleUpload(options) {
       const formData = new FormData()
       formData.append('file', options.file)
-      
-      return apiClient.post('/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      }).then(res => {
-        this.$message.success('Graph uploaded successfully')
+
+      return uploadGraph(formData).then(res => {
         this.selectedGraph = res.data.graph_name
-        this.availableGraphs.push(res.data.graph_name)
+        if (!this.availableGraphs.includes(res.data.graph_name)) {
+          this.availableGraphs.push(res.data.graph_name)
+          this.availableGraphs.sort()
+        }
+        if (res.data?.bridge_meta?.is_placeholder) {
+          this.$message.warning(res.data.bridge_meta.message)
+        } else {
+          this.$message.success('Graph uploaded successfully')
+        }
         this.loadSelected()
-      }).catch(() => {
+      }).catch(error => {
+        console.error(error)
         this.$message.error('Failed to upload graph')
       })
     },
@@ -736,13 +993,119 @@ export default {
       this.$message.warning('Only one file can be uploaded at a time')
     },
 
+    async saveCurrentGraph() {
+      if (!this.selectedGraph) {
+        this.$message.warning('Create or load a graph first')
+        return
+      }
+
+      try {
+        const response = await saveGraph(this.selectedGraph, this.buildCurrentGraphPayload())
+        if (response.data?.graph_payload) {
+          this.graphMeta = {
+            ...this.graphMeta,
+            ...response.data.graph_payload.meta
+          }
+        }
+        this.hasUnsavedChanges = false
+
+        if (response.data?.bridge_meta?.team_b_pending) {
+          this.$message.warning(response.data.bridge_meta.message)
+        } else {
+          this.$message.success(`Saved graph "${this.selectedGraph}"`)
+        }
+      } catch (error) {
+        console.error(error)
+        this.$message.error('Failed to save graph')
+      }
+    },
+
+    addNodePL(nodeData, callback) {
+      this.pendingGraphAction = { type: 'node', mode: 'add', callback }
+      this.selected = { type: 'node', id: null }
+      this.activePanel = 'editor'
+      this.$nextTick(() => {
+        if (this.$refs.nodeEditor) {
+          this.$refs.nodeEditor.setData({ id: '', type: 'continuous' })
+          this.$refs.nodeEditor.setEditMode('add')
+        }
+      })
+    },
+
+    addEdgePL(edgeData, callback) {
+      if (!edgeData?.from || !edgeData?.to) {
+        callback(null)
+        return
+      }
+
+      this.pendingGraphAction = { type: 'edge', mode: 'add', callback }
+      this.selected = { type: 'edge', id: null }
+      this.selectedEdgeFrom = edgeData.from
+      this.selectedEdgeTo = edgeData.to
+      this.activePanel = 'editor'
+      this.$nextTick(() => {
+        const fromNode = this.nodesDS.get(edgeData.from)
+        const toNode = this.nodesDS.get(edgeData.to)
+        const prepared = this.buildEdgeRecord({
+          ...edgeData,
+          lag: 1,
+          input_len: 1,
+          effect_len: 1
+        })
+        if (this.$refs.edgeEditor) {
+          this.$refs.edgeEditor.setData(fromNode?.type, toNode?.type, prepared)
+          this.$refs.edgeEditor.setEditMode('add')
+        }
+      })
+    },
+
+    deleteNodePL(data, callback) {
+      const nodeIds = data?.nodes || []
+      const removedEdgeIds = this.edgesDS
+        ? this.edgesDS.get().filter(edge => nodeIds.includes(edge.from) || nodeIds.includes(edge.to)).map(edge => edge.id)
+        : []
+
+      callback(data)
+
+      removedEdgeIds.forEach(edgeId => {
+        delete this.edgeExpertMap[edgeId]
+        delete this.edgeConfidenceMap[edgeId]
+        this.integratedEdgeIds.delete(edgeId)
+      })
+
+      this.hasUnsavedChanges = true
+      this.refreshDerivedState(true)
+      this.clearSelectionState()
+    },
+
+    deleteEdgePL(data, callback) {
+      const edgeIds = data?.edges || []
+      callback(data)
+      edgeIds.forEach(edgeId => {
+        delete this.edgeExpertMap[edgeId]
+        delete this.edgeConfidenceMap[edgeId]
+        this.integratedEdgeIds.delete(edgeId)
+      })
+      this.hasUnsavedChanges = true
+      this.refreshDerivedState(true)
+      this.clearSelectionState()
+    },
+
     renderNetwork() {
       const container = this.$refs.graphContainer
-      if (!container) return
-      
+      if (!container || !this.nodesDS || !this.edgesDS) return
+
       const options = {
-        manipulation: { enabled: this.editMode },
-        interaction: { 
+        manipulation: {
+          enabled: this.editMode,
+          addNode: (nodeData, callback) => this.addNodePL(nodeData, callback),
+          addEdge: (edgeData, callback) => this.addEdgePL(edgeData, callback),
+          deleteNode: (data, callback) => this.deleteNodePL(data, callback),
+          deleteEdge: (data, callback) => this.deleteEdgePL(data, callback),
+          editNode: false,
+          editEdge: false
+        },
+        interaction: {
           hover: true,
           tooltipDelay: 100,
           hideEdgesOnDrag: false,
@@ -757,7 +1120,6 @@ export default {
         layout: {
           improvedLayout: false
         },
-        // Modern 2025 Node Styling
         nodes: {
           shape: 'dot',
           size: 22,
@@ -803,7 +1165,7 @@ export default {
             borderRadius: 12
           },
           chosen: {
-            node: function(values, id, selected) {
+            node(values, id, selected) {
               if (selected) {
                 values.borderWidth = 4
                 values.shadowSize = 14
@@ -813,7 +1175,6 @@ export default {
             }
           }
         },
-        // Modern 2025 Edge Styling (keeping colors intact, original physics)
         edges: {
           width: 2,
           selectionWidth: 3.5,
@@ -847,7 +1208,7 @@ export default {
           },
           hoverWidth: 2.5,
           chosen: {
-            edge: function(values, id, selected, hovering) {
+            edge(values, id, selected, hovering) {
               if (hovering) {
                 values.width = 2.5
                 values.shadow = true
@@ -867,27 +1228,22 @@ export default {
           }
         }
       }
+
       const filter = this.getEdgeFilter()
       this.edgesView = markRaw(new DataView(this.edgesDS, { filter }))
-      
+
       if (!this.network) {
-        // Use markRaw to prevent Vue reactivity from wrapping the network instance
-        // This prevents "Cannot read private member" errors when Vue tries to proxy it
         this.network = markRaw(new Network(container, { nodes: this.nodesDS, edges: this.edgesView }, options))
-        
-        // Stop physics after stabilization to prevent continuous movement
         this.network.once('stabilizationIterationsDone', () => {
           this.network.setOptions({ physics: false })
         })
-        
+
         this.network.on('select', params => {
           if (params.nodes.length > 0) {
             this.handleNodeSelection(params.nodes[0])
-          } 
-          else if (params.edges.length > 0) {
+          } else if (params.edges.length > 0) {
             this.handleEdgeSelection(params.edges[0])
-          }
-          else {
+          } else {
             this.selected = { type: null, id: null }
           }
         })
@@ -898,9 +1254,9 @@ export default {
     },
 
     handleNodeSelection(nodeId) {
-      if (!nodeId) return
+      if (!nodeId || !this.nodesDS) return
       this.selected = { type: 'node', id: nodeId }
-      this.activePanel = 'editor' // Switch to editor panel
+      this.activePanel = 'editor'
       this.$nextTick(() => {
         const nodeData = this.nodesDS.get(nodeId)
         if (this.$refs.nodeEditor) {
@@ -911,20 +1267,18 @@ export default {
     },
 
     handleEdgeSelection(edgeId) {
-      if (!edgeId) return
+      if (!edgeId || !this.edgesDS) return
       this.selected = { type: 'edge', id: edgeId }
-      this.activePanel = 'editor' // Switch to editor panel
+      this.activePanel = 'editor'
       this.$nextTick(() => {
         const edgeData = this.edgesDS.get(edgeId)
         if (edgeData && this.$refs.edgeEditor) {
           const fromNode = this.nodesDS.get(edgeData.from)
           const toNode = this.nodesDS.get(edgeData.to)
-          
-          // Store node names for the title
+          const prepared = enrichEdgeWithNodeContext(edgeData, fromNode, toNode)
           this.selectedEdgeFrom = edgeData.from
           this.selectedEdgeTo = edgeData.to
-          
-          this.$refs.edgeEditor.setData(fromNode.type, toNode.type, edgeData)
+          this.$refs.edgeEditor.setData(fromNode?.type, toNode?.type, prepared)
           this.$refs.edgeEditor.setEditMode('edit')
         }
       })
@@ -937,57 +1291,142 @@ export default {
     },
 
     handleSaveNode(payload) {
+      if (!this.nodesDS) return
+
       const { edit_type, data } = payload
-      if (edit_type === 'edit') {
-        const nodeId = data.nodeName
-        const updateData = {
-          id: nodeId,
-          label: nodeId,
-          ...data.attr
+      const nodeId = data.nodeName
+      const oldNodeName = data.oldNodeName || this.selected.id
+      const record = this.buildNodeRecord(nodeId, data.attr)
+
+      if (edit_type === 'add') {
+        if (this.nodesDS.get(nodeId)) {
+          this.$message.error(`Node "${nodeId}" already exists`)
+          return
         }
-        this.nodesDS.update(updateData)
+
+        if (this.pendingGraphAction?.callback) {
+          this.pendingGraphAction.callback(record)
+        } else {
+          this.nodesDS.add(record)
+        }
+
+        this.$message.success(`Node "${nodeId}" added successfully`)
+      } else if (edit_type === 'edit') {
+        if (oldNodeName !== nodeId && this.nodesDS.get(nodeId)) {
+          this.$message.error(`Node "${nodeId}" already exists`)
+          return
+        }
+
+        if (oldNodeName && oldNodeName !== nodeId) {
+          const connectedEdges = this.edgesDS.get().filter(edge => edge.from === oldNodeName || edge.to === oldNodeName)
+          this.nodesDS.remove(oldNodeName)
+          this.nodesDS.add(record)
+
+          connectedEdges.forEach(edge => {
+            const updatedEdge = {
+              ...edge,
+              from: edge.from === oldNodeName ? nodeId : edge.from,
+              to: edge.to === oldNodeName ? nodeId : edge.to,
+              id: edge.source_algorithm ? this.buildAlgorithmEdgeId({
+                ...edge,
+                from: edge.from === oldNodeName ? nodeId : edge.from,
+                to: edge.to === oldNodeName ? nodeId : edge.to
+              }, edge.source_algorithm) : makeStandardEdgeId(
+                edge.from === oldNodeName ? nodeId : edge.from,
+                edge.to === oldNodeName ? nodeId : edge.to,
+                edge.lag
+              )
+            }
+            const nextEdge = this.buildEdgeRecord(updatedEdge)
+            this.transferEdgeMetadata(edge.id, nextEdge.id)
+            if (edge.id !== nextEdge.id) {
+              this.edgesDS.remove(edge.id)
+              this.edgesDS.add(nextEdge)
+            } else {
+              this.edgesDS.update(nextEdge)
+            }
+          })
+        } else {
+          this.nodesDS.update(record)
+          this.edgesDS.get().forEach(edge => {
+            if (edge.from === nodeId || edge.to === nodeId) {
+              this.edgesDS.update(this.buildEdgeRecord(edge))
+            }
+          })
+        }
+
         this.$message.success(`Node "${nodeId}" updated successfully`)
-        this.hasUnsavedChanges = true
       }
-      this.network.unselectAll()
-      this.selected = { type: null, id: null }
+
+      this.hasUnsavedChanges = true
+      this.refreshDerivedState(true)
+      this.clearSelectionState()
     },
 
     handleCancelNode() {
-      this.network.unselectAll()
-      this.selected = { type: null, id: null }
+      if (this.pendingGraphAction?.callback) {
+        this.pendingGraphAction.callback(null)
+      }
+      this.clearSelectionState()
     },
 
     handleSaveEdge(payload) {
+      if (!this.edgesDS) return
+
       const { edit_type, data } = payload
-      if (edit_type === 'edit') {
-        const edgeId = this.selected.id
-        const updateData = {
-          id: edgeId,
-          from: data.from,
-          to: data.to,
-          lag: data.lag,
-          ...data.attr
+      const record = this.buildEdgeRecord(data)
+      const oldEdgeId = data.oldEdgeId || this.selected.id
+
+      if (edit_type === 'add') {
+        if (this.edgesDS.get(record.id)) {
+          this.$message.error(`Edge "${record.from} → ${record.to}" with lag ${record.lag} already exists`)
+          return
         }
-        this.edgesDS.update(updateData)
-        this.$message.success(`Edge "${data.from} → ${data.to}" updated successfully`)
-        this.hasUnsavedChanges = true
+
+        if (this.pendingGraphAction?.callback) {
+          this.pendingGraphAction.callback(record)
+        } else {
+          this.edgesDS.add(record)
+        }
+        this.$message.success(`Edge "${record.from} → ${record.to}" added successfully`)
+      } else if (edit_type === 'edit') {
+        if (oldEdgeId !== record.id && this.edgesDS.get(record.id)) {
+          this.$message.error(`Edge "${record.from} → ${record.to}" with lag ${record.lag} already exists`)
+          return
+        }
+
+        this.transferEdgeMetadata(oldEdgeId, record.id)
+        if (oldEdgeId && oldEdgeId !== record.id) {
+          this.edgesDS.remove(oldEdgeId)
+          this.edgesDS.add(record)
+        } else {
+          this.edgesDS.update(record)
+        }
+        this.$message.success(`Edge "${record.from} → ${record.to}" updated successfully`)
       }
-      this.network.unselectAll()
-      this.selected = { type: null, id: null }
+
+      if (Array.isArray(record.experts) && record.experts.length > 0) {
+        this.edgeExpertMap[record.id] = [...record.experts]
+      }
+      if (typeof record.confidence === 'number') {
+        this.edgeConfidenceMap[record.id] = record.confidence
+      }
+
+      this.hasUnsavedChanges = true
+      this.refreshDerivedState(true)
+      this.clearSelectionState()
     },
 
     handleCancelEdge() {
-      this.network.unselectAll()
-      this.selected = { type: null, id: null }
-      this.selectedEdgeFrom = ''
-      this.selectedEdgeTo = ''
+      if (this.pendingGraphAction?.callback) {
+        this.pendingGraphAction.callback(null)
+      }
+      this.clearSelectionState()
     },
 
     unique(arr) { return Array.from(new Set(arr)) },
 
     getEdgeFilter() {
-      // Capture current state for closure
       const mode = this.filterMode
       const range = [...this.lagRange]
       const useBoxes = this.useLagCheckboxes
@@ -998,23 +1437,23 @@ export default {
       const confRange = [...this.confidenceRange]
       if (mode === 'lag') {
         if (useBoxes) {
-          return (edge) => selectedLags.has(edge.lag)
+          return edge => selectedLags.has(edge.lag)
         }
-        return (edge) => edge.lag >= range[0] && edge.lag <= range[1]
+        return edge => edge.lag >= range[0] && edge.lag <= range[1]
       }
       if (mode === 'expert') {
-        return (edge) => {
+        return edge => {
           const id = edge.id || `${edge.from}_${edge.to}_${edge.lag}`
           const experts = expertMap[id] || []
-          return experts.some(ex => selectedExperts.has(ex))
+          return experts.some(expert => selectedExperts.has(expert))
         }
       }
       if (mode === 'confidence') {
-        return (edge) => {
+        return edge => {
           const id = edge.id || `${edge.from}_${edge.to}_${edge.lag}`
-          const c = confMap[id]
-          if (typeof c !== 'number') return true
-          return c >= confRange[0] && c <= confRange[1]
+          const confidence = confMap[id]
+          if (typeof confidence !== 'number') return true
+          return confidence >= confRange[0] && confidence <= confRange[1]
         }
       }
       return () => true
@@ -1027,7 +1466,6 @@ export default {
         this.edgesView.setOptions({ filter: newFilter })
         this.edgesView.refresh()
       } else {
-        // Fallback: recreate DataView with the new filter
         this.edgesView = markRaw(new DataView(this.edgesDS, { filter: newFilter }))
         if (this.network) {
           this.network.setData({ nodes: this.nodesDS, edges: this.edgesView })
@@ -1037,12 +1475,14 @@ export default {
 
     simulate() {
       if (!this.selectedGraph) {
-        this.alertTodo('Load a graph first')
+        this.$message.warning('Load a graph first')
         return
       }
-      apiClient.post('/plotly', { len: Math.floor(this.simLength) })
+
+      simulateGraph(this.simLength, this.buildCurrentGraphPayload())
         .then(res => {
           const data = res.data
+          this.simulationBridgeMeta = data.bridge_meta || {}
           
           // Modern 2025 color palette (soft pastels)
           const traceColors = [
@@ -1194,11 +1634,16 @@ export default {
             }
           )
           
-          this.$message.success('Simulation completed successfully')
+          if (this.simulationBridgeMeta.is_placeholder) {
+            this.$message.warning(this.simulationBridgeMeta.message || 'Simulation completed with Team A placeholder data')
+          } else {
+            this.$message.success('Simulation completed successfully')
+          }
           this.simulationCompleted = true
         })
-        .catch(() => {
-          this.alertTodo('Simulation failed or backend not running')
+        .catch(error => {
+          console.error(error)
+          this.$message.error('Simulation failed')
         })
     },
 
@@ -1218,8 +1663,10 @@ export default {
       }
       this.isDiscoveryRunning = true
       try {
-        await runDiscoveryAlgorithm(this.selectedAlgorithm)
-        const results = await getDiscoveryResults(this.selectedAlgorithm)
+        const runResponse = await runDiscovery(this.selectedAlgorithm, this.buildCurrentGraphPayload(), this.selectedGraph)
+        const jobId = runResponse.data?.job_id
+        const resultsResponse = await getDiscoveryResults(jobId)
+        const results = resultsResponse.data
         if (!results || !Array.isArray(results.edges)) {
           this.$message.error('No results found for algorithm')
           this.isDiscoveryRunning = false
@@ -1227,11 +1674,13 @@ export default {
         }
         this.lastDiscoveryResults = results
         this.showResultsAvailable = true
+        const algo = results.algorithm || this.selectedAlgorithm || 'Algorithm'
+        this.discoveryJobByAlgorithm[algo] = jobId
+        this.discoveryBridgeMetaByAlgorithm[algo] = results.bridge_meta || runResponse.data?.bridge_meta || {}
         // Initialize tracking: check which edges are already integrated
         if (this.edgesDS && Array.isArray(results.edges)) {
-          const algo = results.algorithm || this.selectedAlgorithm || 'Algorithm'
           // Persist results per algorithm for accordion
-          this.$set ? this.$set(this.discoveryResultsByAlgorithm, algo, results) : (this.discoveryResultsByAlgorithm[algo] = results)
+          this.discoveryResultsByAlgorithm[algo] = results
           results.edges.forEach(e => {
             const id = this.buildAlgorithmEdgeId(e, algo)
             if (this.edgesDS.get(id)) {
@@ -1242,7 +1691,11 @@ export default {
         // Auto-expand if only one algorithm exists so far
         const algos = Object.keys(this.discoveryResultsByAlgorithm)
         if (algos.length === 1) this.activeAlgoAccordion = algos[0]
-        this.$message.success(`Discovery completed: ${results.edges.length} suggestions from ${this.selectedAlgorithm}`)
+        if (this.discoveryBridgeMetaByAlgorithm[algo]?.is_placeholder) {
+          this.$message.warning(this.discoveryBridgeMetaByAlgorithm[algo].message || `Loaded placeholder ${algo} discovery results`)
+        } else {
+          this.$message.success(`Discovery completed: ${results.edges.length} suggestions from ${this.selectedAlgorithm}`)
+        }
       } catch (e) {
         console.error(e)
         this.$message.error('Failed to run discovery')
@@ -1267,38 +1720,22 @@ export default {
       if (!this.expertOptions.includes(algo)) this.expertOptions.push(algo)
       if (!this.selectedExperts.includes(algo)) this.selectedExperts.push(algo)
       const id = this.buildAlgorithmEdgeId(edge, algo)
-      this.edgesDS.add({
+      this.edgesDS.add(this.buildEdgeRecord({
         id,
         from: edge.from,
         to: edge.to,
         lag: edge.lag,
-        arrows: 'to',
         weight: edge.weight,
-        confidence: edge.confidence
-      })
+        confidence: edge.confidence,
+        experts: [ ...(this.edgeExpertMap[id] || []), algo ],
+        source_algorithm: algo,
+        placeholder_origin: edge.placeholder_origin || null
+      }))
       this.edgeExpertMap[id] = [ ...(this.edgeExpertMap[id] || []), algo ]
       if (typeof edge.confidence === 'number') this.edgeConfidenceMap[id] = edge.confidence
-      // Ensure lag filters include this lag
-      if (!this.lags.includes(edge.lag)) {
-        this.lags.push(edge.lag)
-        this.lags = this.lags.sort((a,b)=>a-b)
-        this.lagSelectedSet = Array.from(new Set([ ...this.lagSelectedSet, edge.lag ])).sort((a,b)=>a-b)
-        this.minLag = Math.min(...this.lags)
-        this.maxLag = Math.max(...this.lags)
-        if (!this.useLagCheckboxes) {
-          this.lagRange = [this.minLag, this.maxLag]
-        }
-      }
       this.integratedEdgeIds.add(id) // Track as integrated
       this.hasUnsavedChanges = true
-      // Refresh view so the edge appears immediately
-      if (this.edgesView && typeof this.edgesView.refresh === 'function') {
-        this.edgesView.refresh()
-      }
-      this.applyLagFilter()
-      if (this.network) {
-        this.network.setData({ nodes: this.nodesDS, edges: this.edgesView })
-      }
+      this.refreshDerivedState(true)
       this.$message.success(`Integrated ${edge.from} → ${edge.to} (lag ${edge.lag}) from ${algo}`)
     },
 
@@ -1312,13 +1749,7 @@ export default {
         delete this.edgeExpertMap[id]
         delete this.edgeConfidenceMap[id]
         this.hasUnsavedChanges = true
-        if (this.edgesView && typeof this.edgesView.refresh === 'function') {
-          this.edgesView.refresh()
-        }
-        this.applyLagFilter()
-        if (this.network) {
-          this.network.setData({ nodes: this.nodesDS, edges: this.edgesView })
-        }
+        this.refreshDerivedState(true)
         this.$message.success(`Removed ${edge.from} → ${edge.to} (lag ${edge.lag}) from view`)
       } catch (e) {
         this.integratedEdgeIds.delete(id) // Clean up tracking even if removal fails
@@ -1350,15 +1781,17 @@ export default {
       results.edges.forEach(e => {
         if (typeof e.confidence === 'number' && e.confidence < this.minDiscoveryConfidence) return
         const id = `${e.from}-${e.to}-${e.lag}-${algo}`
-        toAdd.push({
+        toAdd.push(this.buildEdgeRecord({
           id,
           from: e.from,
           to: e.to,
           lag: e.lag,
-          arrows: 'to',
           weight: e.weight,
-          confidence: e.confidence
-        })
+          confidence: e.confidence,
+          experts: [ ...(this.edgeExpertMap[id] || []), algo ],
+          source_algorithm: algo,
+          placeholder_origin: e.placeholder_origin || null
+        }))
         // tag edge with algorithm as expert
         this.edgeExpertMap[id] = [ ...(this.edgeExpertMap[id] || []), algo ]
         this.edgeConfidenceMap[id] = typeof e.confidence === 'number' ? e.confidence : this.edgeConfidenceMap[id]
@@ -1366,7 +1799,7 @@ export default {
       if (toAdd.length > 0) {
         this.edgesDS.add(toAdd)
         this.hasUnsavedChanges = true
-        this.applyLagFilter()
+        this.refreshDerivedState(true)
       }
     },
 
@@ -1377,19 +1810,18 @@ export default {
         return
       }
       
-      const newEdge = {
+      const newEdge = this.buildEdgeRecord({
         id: `${edge.from}-${edge.to}-${edge.lag}`,
         from: edge.from,
         to: edge.to,
         lag: edge.lag,
-        label: `lag ${edge.lag}`,
-        arrows: 'to',
         weight: edge.weight,
         confidence: edge.confidence
-      }
+      })
       
       this.edgesDS.add(newEdge)
       this.hasUnsavedChanges = true
+      this.refreshDerivedState(true)
       this.$message.success(`Added edge: ${edge.from} → ${edge.to} (lag ${edge.lag})`)
     },
 
@@ -1400,16 +1832,22 @@ export default {
       }
       
       const { from, to, lag, newLag } = payload
-      const edgeId = `${from}-${to}-${lag}`
-      const existingEdge = this.edgesDS.get(edgeId)
+      const existingEdge = this.edgesDS.get().find(edge => edge.from === from && edge.to === to && edge.lag === lag)
       
       if (existingEdge) {
-        this.edgesDS.update({
-          id: edgeId,
-          lag: newLag,
-          label: `lag ${newLag}`
+        const updatedEdge = this.buildEdgeRecord({
+          ...existingEdge,
+          lag: newLag
         })
+        this.transferEdgeMetadata(existingEdge.id, updatedEdge.id)
+        if (existingEdge.id !== updatedEdge.id) {
+          this.edgesDS.remove(existingEdge.id)
+          this.edgesDS.add(updatedEdge)
+        } else {
+          this.edgesDS.update(updatedEdge)
+        }
         this.hasUnsavedChanges = true
+        this.refreshDerivedState(true)
         this.$message.success(`Updated lag for ${from} → ${to} from ${lag} to ${newLag}`)
       }
     },
@@ -1420,8 +1858,10 @@ export default {
     initTheme()
   },
   watch: {
-    editMode(val) {
-      if (this.network) this.network.setOptions({ manipulation: { enabled: val } })
+    editMode() {
+      if (this.network && this.nodesDS && this.edgesDS) {
+        this.renderNetwork()
+      }
     }
   }
 }
@@ -2873,4 +3313,3 @@ export default {
   border-color: var(--el-color-primary-dark-2, var(--theme-primary-dark, #EA580C));
 }
 </style>
-

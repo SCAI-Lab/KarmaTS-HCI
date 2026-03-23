@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onUnmounted } from 'vue'
 
 /**
  * Resize handler composable
@@ -78,4 +78,3 @@ export function useResize(options = {}) {
     setStartSize
   }
 }
-

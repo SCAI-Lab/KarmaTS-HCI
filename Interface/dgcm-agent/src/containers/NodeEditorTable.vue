@@ -225,6 +225,7 @@ export default {
       alertShow: false,
       alertMsg: '',
       internalEditType: 'create',
+      originalNodeName: '',
 
       // Always visible configs
       defaultConfigs: ['nodeName', 'nodeType'],
@@ -311,6 +312,7 @@ export default {
 
       if (this.dbNode && Object.keys(this.dbNode).length > 0) {
         this.nodeName = this.dbNode.id || defaults.nodeName
+        this.originalNodeName = this.dbNode.id || defaults.nodeName
         this.nodeType = this.dbNode.type || defaults.nodeType
         this.memo = this.dbNode.memo || defaults.memo
         this.aggregationMode = this.dbNode.aggregation_mode || defaults.aggregationMode || 'sum'
@@ -377,6 +379,7 @@ export default {
       }
 
       this.nodeName = nodeData.id || defaults.nodeName
+      this.originalNodeName = nodeData.id || defaults.nodeName
       this.nodeType = nodeData.type || defaults.nodeType
       this.memo = nodeData.memo || defaults.memo
       this.aggregationMode = nodeData.aggregation_mode || defaults.aggregationMode || 'sum'
@@ -500,6 +503,7 @@ export default {
       this.$emit('save-node', {
         edit_type: this.currentEditType,
         data: {
+          oldNodeName: this.originalNodeName,
           nodeName: this.nodeName,
           attr: attr
         }
@@ -729,4 +733,3 @@ export default {
   }
 }
 </style>
-
